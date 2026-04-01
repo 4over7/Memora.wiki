@@ -14,6 +14,12 @@ Memora will recreate the directory on next launch and re-import available histor
 ### Can I use Memora with tools not listed as supported?
 Not yet. Support for additional tools (Windsurf, Aider, etc.) is planned.
 
+### Will you support CodeBuddy, Trae, Qoder, or other lightweight AI editors?
+
+Not planned for now. Memora is designed for developers using heavy-duty AI coding agents (Claude Code, Codex, Cursor, OpenCode) — tools that generate long conversations, complex decision chains, and rich context that's painful to lose.
+
+Lightweight AI editors (code completion, quick Q&A) don't produce the kind of deep context that needs cross-session memory management. If these tools evolve into full agent experiences, we'll reconsider.
+
 ## Troubleshooting
 
 ### Memora shows "Waiting for first dialogue to be captured"

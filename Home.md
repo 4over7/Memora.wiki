@@ -1,3 +1,5 @@
+**English** | [中文](Home-zh)
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/4over7/Memora/main/icon-rounded.png" width="80" alt="Memora">
 </p>
