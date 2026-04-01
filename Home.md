@@ -12,6 +12,9 @@ Welcome to the Memora documentation.
 - [Supported Tools](Supported-Tools) — Claude Code, Codex, Cursor, OpenCode
 - [Continue V2](Continue-V2) — Cross-tool workspace creation
 - [Blackboard](Blackboard) — AI-powered project analysis
+- [Drift Awareness](Drift-Awareness) — Plan vs actual work comparison
+- [Context-Linked Commits](Context-Linked-Commits) — Conversation-aware git history
 - [History Branching](History-Branching) — Branch from any historical point
 - [Settings](Settings) — LLM providers, language, and preferences
 - [FAQ](FAQ) — Common questions and troubleshooting
+- [Changelog](Changelog) — Version history
