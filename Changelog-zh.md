@@ -11,29 +11,33 @@
 - 上下文感知状态机（收缩/展开/通知）
 - 点击展开态 → 在 Memora 中打开项目
 
+### 新增 — 核心功能
+- **Continue V2**：跨工具工作区创建——git clone + MEMORA_CONTEXT.md，包含完整对话历史、git log 和项目文件
+- **Drift Awareness**：Blackboard 中的计划与实际工作对比面板，带用户裁决按钮
+- **Context-Linked Commits**：Hook 检测 AI session 期间的 commit 并关联到对话
+- **新手引导**：6 步交互式引导，带聚光灯覆盖层
+- **国际化**：英文 + 中文语言支持
+- **自动 Git 保护**：每次同步时自动提交 ~/.memora/ 数据
+- 设置：Hook 重装按钮
+
+### 改进
+- Blackboard 视图切换：Insights | vs Plan
+- 前进/后退 commit 导航按钮
+- 搜索：关键词高亮、摘要片段、结果计数
+- Session 时间线：右键 commit 可 Recall/Branch
+- Branch 对话框：Clone 模式添加浏览按钮
+- Drift 读取策略文件全文；Continue 上下文扩展到 50 commits + 10 sessions
+- 响应式 Blackboard 卡片，fullSizeContentView 标题栏
+
 ### 修复
 - 通知自动消失竞态条件
 - 启动时清理残留请求文件
 - AXObserver 即时窗口切换检测
-
-## [0.1.5] — 2026-04-01
-
-### 新增
-- **Continue V2**：跨工具工作区创建——git clone + MEMORA_CONTEXT.md，包含完整对话历史、git log 和项目文件
-- **Drift Awareness**：Blackboard 中的计划与实际工作对比面板，带用户裁决按钮（OK / 回头再看 / 采纳）
-- **Context-Linked Commits**：Hook 检测 AI session 期间的 commit 并将其与对话关联；关联的 commit 显示 💬 图标
-- **新手引导**：6 步交互式引导，带聚光灯覆盖层，可通过 ? 按钮重新播放
-- **国际化**：英文 + 中文语言支持，可在设置中切换
-- **滚动条 commit 标记**：橙色迷你地图显示 Git commit 位置
-- **自动 Git 保护**：每次同步时自动提交 ~/.memora/ 数据
-- **美观的 DMG 安装器**：拖拽到 Applications 的布局
-
-### 修复
-- 滚动条标记使用估算的像素高度以实现准确定位
-- 版本显示完整 Git hash
-- Clone 模式添加浏览按钮用于文件夹选择
-- 上下文菜单项添加副标题描述
+- commit-link 处理移到 git sync 之后（防止关联丢失）
+- Drift 裁决取消正确持久化到 DB
+- 分支过滤器显示空状态而非静默回退
 - 从 Git 保护中排除 *.db（之前导致磁盘膨胀）
+- flutter analyze 0 issues, flutter test 52/52 pass
 
 ## [0.1.2] — 2026-03-31
 

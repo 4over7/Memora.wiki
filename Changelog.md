@@ -11,29 +11,33 @@
 - Context-aware state machine (collapsed/expanded/notification)
 - Click expanded → open project in Memora
 
-### Fixed
-- Notification auto-dismiss race condition
-- Stale request file cleanup on startup
-- AXObserver for instant window switch detection
-
-## [0.1.5] — 2026-04-01
-
-### Added
+### Added — Core
 - **Continue V2**: Cross-tool workspace creation — git clone + MEMORA_CONTEXT.md with full conversation history, git log, and project files
 - **Drift Awareness**: Plan vs actual work comparison panel in Blackboard, with user verdict buttons (OK / Circle back / Adopt)
 - **Context-Linked Commits**: Hook detects commits during AI sessions and links them to conversations; linked commits show 💬 icon
 - **Onboarding tour**: 6-step interactive guide with spotlight overlay, replayable via ? button
 - **i18n**: English + Chinese language support, switchable in Settings
-- **Scrollbar commit markers**: Orange minimap showing git commit positions
 - **Auto git protection**: ~/.memora/ data auto-committed on every sync
-- **Pretty DMG installer**: Drag-to-Applications layout
+- Settings: "Reinstall Hooks" button for retry after skip/failure
+
+### Improved
+- Blackboard view toggle: Insights | vs Plan
+- Prev/next commit navigation buttons
+- Search: keyword highlighting, snippet around match, result count
+- Session timeline: right-click commits for Recall/Branch
+- Branch dialog: Browse button for target directory in Clone mode
+- Drift reads strategy files full text; continue context expanded to 50 commits + 10 sessions
+- Responsive Blackboard cards, fullSizeContentView titlebar
 
 ### Fixed
-- Scrollbar markers use estimated pixel heights for accurate positioning
-- Version display shows full git hash
-- Clone mode has Browse button for folder picker
-- Context menu items have subtitle descriptions
+- Notification auto-dismiss race condition
+- Stale request file cleanup on startup
+- AXObserver for instant window switch detection
+- Commit-link processing moved after git sync (prevents silent association loss)
+- Drift verdict cancellation now persists to DB
+- Branch filter shows empty state instead of silent fallback
 - Excluded *.db from git protection (was causing disk bloat)
+- flutter analyze 0 issues, flutter test 52/52 pass
 
 ## [0.1.2] — 2026-03-31
 
