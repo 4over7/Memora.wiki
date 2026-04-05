@@ -11,6 +11,7 @@
 ## 快速链接
 
 - [快速开始](Getting-Started-zh) — 安装与首次启动
+- [Beacon](Beacon-zh) — AI 编程的灵动岛（v0.2 新增）
 - [支持的工具](Supported-Tools-zh) — Claude Code、Codex、Cursor、OpenCode
 - [Continue V2](Continue-V2-zh) — 跨工具工作区创建
 - [Blackboard](Blackboard-zh) — AI 驱动的项目分析

@@ -11,6 +11,7 @@ Welcome to the Memora documentation.
 ## Quick Links
 
 - [Getting Started](Getting-Started) — Installation and first launch
+- [Beacon](Beacon) — Dynamic Island for AI coding (new in v0.2)
 - [Supported Tools](Supported-Tools) — Claude Code, Codex, Cursor, OpenCode
 - [Continue V2](Continue-V2) — Cross-tool workspace creation
 - [Blackboard](Blackboard) — AI-powered project analysis

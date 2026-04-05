@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.22] — 2026-04-06
+
+### Added — Beacon (Dynamic Island for AI Coding)
+- Floating panel above menu bar with pixel crab mascot
+- Authorization dual-channel: Allow/Deny alongside terminal prompt
+- Keystroke forwarding via `CGEvent.postToPid()` — no focus switch
+- Configurable permission rules per source+tool
+- Concave arc shape — panel "grows from screen edge"
+- Context-aware state machine (collapsed/expanded/notification)
+- Click expanded → open project in Memora
+
+### Fixed
+- Notification auto-dismiss race condition
+- Stale request file cleanup on startup
+- AXObserver for instant window switch detection
+
 ## [0.1.5] — 2026-04-01
 
 ### Added
