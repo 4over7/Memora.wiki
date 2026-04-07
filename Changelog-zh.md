@@ -1,5 +1,24 @@
 # 更新日志
 
+## [0.3.0] — 2026-04-07
+
+### 新增 — Beacon V3
+- **基于文件的授权通信**：Hook 轮询 `~/.memora/beacon-responses/<toolUseId>.json` 最多 30 秒，超时后回退到终端确认。完全替代脆弱的按键模拟——跨 macOS Space、跨多窗口终端、任何焦点状态都可靠。
+- **AXDocument 项目检测**：直接读 `kAXDocumentAttribute`（OSC 7 cwd），不依赖窗口标题。Ghostty / Terminal / iTerm2 / Warp 开箱可用。
+- **首选显示器设置**：可将 Beacon（项目信息 + 通知）固定到指定显示器。对多屏用户尤其关键（如竖屏副屏上 Beacon 看不到时通知会被错过）。
+- **per-request resolved 追踪**：PostToolUse 写 `toolUseId`（不是时间戳）→ 通知队列也能精确匹配 dismiss。
+- **通知队列**：多个 PreToolUse 请求依次显示，不会丢失。
+
+### 修复
+- 快速切换项目时 UI 不更新（`transitionTo` 在 state 未变时早返回，导致旧数据残留）。
+- 通知面板在外接屏（无 notch）上按钮被裁切（高度算式没用统一的 topArea）。
+- Hook 超时后通知卡住——hook 超时时主动删除请求文件，让 Dart 自动 dismiss。
+- 响应文件孤儿堆积——Dart 启动时清理 `~/.memora/beacon-responses/` 中超过 30 秒的旧文件。
+- `flutter build macos` 产生 ad-hoc 签名 → 必须用 `build.sh` 才能拿到正确的 Developer ID 签名（否则辅助功能权限会被撤销）。
+
+### 移除
+- 删除所有按键模拟代码（`sendKeystrokeToTerminal`、`findAndRaiseTerminalWindow`、`raiseWindowContaining`、`sendKeyCodeToPid`、`keystrokeForAction`）—— ~100 行脆弱的 AX/CGEvent 代码被文件通信完全替代。
+
 ## [0.2.22] — 2026-04-06
 
 ### 新增 — Beacon（AI 编程的灵动岛）

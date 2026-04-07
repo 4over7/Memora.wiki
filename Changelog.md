@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0] — 2026-04-07
+
+### Added — Beacon V3
+- **File-based authorization IPC**: Hook polls `~/.memora/beacon-responses/<toolUseId>.json` for up to 30s, then falls back to terminal prompt. Replaces fragile keystroke simulation entirely — works across macOS Spaces, multi-window terminals, and any focus state.
+- **AXDocument-based project detection**: Reads `kAXDocumentAttribute` (OSC 7 cwd) directly from focused window. No reliance on window titles. Works for Ghostty/Terminal/iTerm2/Warp out of the box.
+- **Preferred display setting**: Pin Beacon (project info + notifications) to a specific monitor. Critical for multi-monitor setups (e.g., vertical secondary screen) where notifications would otherwise be missed.
+- **Per-request resolved tracking**: PostToolUse writes `toolUseId` (not timestamp) → precise notification dismissal even with rapid queue.
+- **Notification queue**: Multiple PreToolUse requests now display sequentially.
+
+### Fixed
+- UI not updating on rapid project switches (`transitionTo` early-return left stale data on screen). Now `beacon:show` always re-renders contentView.
+- Notification panel clipping on non-notch external displays (panel height was `210 + notchH` but content used `max(notchH, 32)` as top padding).
+- Hook timeout left orphan UI — hook now deletes request file on timeout so Dart auto-dismisses.
+- Stale response file accumulation in `~/.memora/beacon-responses/` (cleaned on startup).
+- `flutter build macos` produces ad-hoc signed builds → use `build.sh` for proper Developer ID signing.
+
+### Removed
+- All keystroke simulation code (`sendKeystrokeToTerminal`, `findAndRaiseTerminalWindow`, `raiseWindowContaining`, `sendKeyCodeToPid`, `keystrokeForAction`) — ~100 lines of fragile AX/CGEvent code replaced by file-based IPC.
+
 ## [0.2.22] — 2026-04-06
 
 ### Added — Beacon (Dynamic Island for AI Coding)
