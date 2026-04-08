@@ -1,5 +1,27 @@
 # 更新日志
 
+## [0.3.1] — 2026-04-08
+
+### 关键修复
+- **Hook adhoc 签名 → Developer ID**（`build.sh`）：v0.3.0 发出去的 `memora-hook` 是 cargo 默认的 ad-hoc 签名。macOS 14+ Gatekeeper 在执行时会**直接 SIGKILL** ad-hoc 签名的 CLI 二进制（exit 137），导致所有 PreToolUse / PostToolUse hook 在用户机器上**静默失败**——Memora 捕获不到任何 hook 事件。v0.3.1 在 `include_bytes!` 把 hook 字节冻结进 .app 之前用 Developer ID Application 重签。Hook 的 CDHash 经 Apple 公证传播到 .app 公证记录里，用户首次跑 hook 时 Gatekeeper 在线查 CDHash 命中通过。**已经在跑 v0.3.0 的用户必须升级。**
+
+### 新增
+- **Settings 中的 Hook 版本检查**：Settings → Hooks 显示已安装的 `memora-hook` 版本和期望版本，不一致时显示琥珀色警告 banner + 重装说明。`memora-hook` 新增 `--version` flag。
+- **Beacon 通知声音可配置**：Settings → General 可选 14 种系统声音（或无声），每个选项有预览按钮。
+- **设置界面重构**：760×560 双栏布局，macOS 风格左侧边栏（General / LLM / Personas / Hooks / About），替代原来的单栏滚动。
+
+### 修复
+- **Beacon 展开面板文字残留**：`updateState` 多次调用累积了过期的 `NSTextField` 子视图。现在用 `dynamicContainer` 模式，每次 transition 时清空所有动态子视图。
+- **Beacon 点击意图**：之前点击展开面板任何位置都会跳到主程序。现在只有明确的 "Open ↗" hit rect 会触发跳转。
+- **显示器热插拔后下拉框过期**：Swift 通过 `beacon:displaysChanged` 主动通知 Dart，加上 `PopupMenuButton.onOpened` 打开时再 fetch 一次。
+- **Beacon sentinel 存活检查**：PreToolUse 不再依赖过期的 sentinel PID（加 `kill(0)` 校验），避免匹配的 Beacon 进程崩溃后还在放行请求。
+- **Hook 协议——空 stdout ≠ allow**：hook 始终显式写 `permissionDecision` JSON，不依赖 Claude Code 的隐式默认。
+
+### 技术
+- 新增 Rust API `hook_version_status()`，通过 flutter_rust_bridge 暴露为 `check_hook_version()`。
+- `build.sh --no-bump` flag 用于精确版本号的 release build。
+- `NSScreen.didChangeScreenParametersNotification` 触发 Swift→Dart method channel callback，让 Flutter 不用轮询就能刷新显示器列表。
+
 ## [0.3.0] — 2026-04-07
 
 ### 新增 — Beacon V3

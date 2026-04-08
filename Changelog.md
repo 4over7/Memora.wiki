@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.1] — 2026-04-08
+
+### Critical fix
+- **Hook adhoc signing → Developer ID** (`build.sh`): v0.3.0 shipped with cargo-default ad-hoc signed `memora-hook`. macOS 14+ Gatekeeper SIGKILLs ad-hoc signed CLI binaries at exec time, so all PreToolUse / PostToolUse hooks silently failed on user machines after install — Memora captured zero hook events. v0.3.1 re-signs the hook with Developer ID Application before it's frozen into the .app via `include_bytes!`. The hook's CDHash propagates through Apple notarization, so users get full hook permission via online CDHash lookup. **Anyone running v0.3.0 should upgrade.**
+
+### Added
+- **Hook version check in Settings** — Settings → Hooks displays installed `memora-hook` version vs expected, with amber warning + reinstall instructions on mismatch. New `--version` flag on `memora-hook` enables this.
+- **Configurable Beacon notification sound** — 14 system sounds (or None) selectable in Settings → General with preview button per option.
+- **Settings UI redesign** — Two-pane layout (760×560) with macOS-style left sidebar: General / LLM / Personas / Hooks / About. Replaces single-column scrolling layout.
+
+### Fixed
+- **Beacon expanded panel text overlap** — stale `NSTextField` subviews accumulated across `updateState` calls. Now uses a `dynamicContainer` pattern that wipes all dynamic subviews on each transition.
+- **Beacon click intent** — clicking anywhere previously navigated to the main app. Now only the explicit "Open ↗" hit rect triggers navigation.
+- **Display dropdown stale on monitor hot-plug** — refresh via Swift→Dart `beacon:displaysChanged` push + `PopupMenuButton.onOpened` re-fetch.
+- **Beacon sentinel liveness** — added `kill(0)` check so a stale sentinel PID never allows requests after the matching Beacon process has crashed.
+- **Hook protocol — empty stdout ≠ allow** — hook now always writes explicit `permissionDecision` JSON, never relying on Claude Code's silent default.
+
+### Technical
+- New Rust API `hook_version_status()` exposed to Dart via flutter_rust_bridge as `check_hook_version()`.
+- `build.sh --no-bump` flag added for release builds against an exact pubspec version.
+- `NSScreen.didChangeScreenParametersNotification` listener invokes Swift→Dart method channel callback for live display refresh.
+
 ## [0.3.0] — 2026-04-07
 
 ### Added — Beacon V3
