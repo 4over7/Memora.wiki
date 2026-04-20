@@ -9,15 +9,17 @@ Beacon is a floating panel that lives above your macOS menu bar, inspired by the
 ### Collapsed
 A pixel crab mascot sits in the notch area with a pulse indicator. Visible at all times when a coding app is in the foreground.
 
-![Collapsed](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/island.png)
+![Collapsed](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-collapsed.png)
 
 ### Expanded
-Shows the current project name, AI-generated summary, and a link to open the project in Memora. The crab walks from its collapsed position to the left edge with a leg animation.
+Shows the current project name, AI-generated summary, and a link to open the project in Memora. The crab walks from its collapsed position to the left edge with a leg animation. Since v0.4.1, clicking the empty area collapses the panel so you can see what's behind it.
+
+![Expanded](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-expanded.png)
 
 ### Notification (Authorization)
 When your AI tool needs permission to run a command or edit a file, Beacon shows the request details with Allow/Deny buttons.
 
-![Authorization](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-comfirm.png)
+![Authorization](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-approval.png)
 
 ## How It Works
 

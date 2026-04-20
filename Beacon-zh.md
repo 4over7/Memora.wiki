@@ -9,15 +9,17 @@ Beacon 是一个浮动面板，位于 macOS 菜单栏上方，灵感来自 iPhon
 ### 收缩态
 像素螃蟹吉祥物嵌入刘海区域，配合脉冲指示器。编程 app 在前台时始终可见。
 
-![收缩态](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/island.png)
+![收缩态](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-collapsed.png)
 
 ### 展开态
-显示当前项目名称、AI 生成的摘要、以及打开 Memora 项目的链接。螃蟹从收缩位置走到左边缘，带腿部动画。
+显示当前项目名称、AI 生成的摘要、以及打开 Memora 项目的链接。螃蟹从收缩位置走到左边缘，带腿部动画。v0.4.1 起点击展开态空白区域即可收起，方便看被面板遮住的窗口内容。
+
+![展开态](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-expanded.png)
 
 ### 通知态（授权）
 AI 工具需要权限运行命令或编辑文件时，Beacon 显示请求详情和 Allow/Deny 按钮。
 
-![授权](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-comfirm.png)
+![授权](https://raw.githubusercontent.com/4over7/Memora/main/docs/screenshots/beacon-approval.png)
 
 ## 工作原理
 
