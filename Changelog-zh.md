@@ -1,5 +1,33 @@
 # 更新日志
 
+## [0.4.1] — 2026-04-20
+
+省心模式体验打磨。
+
+### 修复
+- **Hard Allow 漏判引号里的 pipe** — `_isDefinitelySafe` 按 `|;&` 切命令不懂 shell 引号,`grep "A\|B\|C" file` 被切成破碎段、降级走 LLM。新增 shell-aware 预处理:遇到 `$(...)` / 反引号直接 bail-out;否则先剥 `"..."` / `'...'` 再 split。常见带 regex alternation 的 grep 重回第 2 层瞬时放过,不弹通知、不等 LLM。
+- **Auto-allow 后面板残影 1–2 秒** — 省心模式下 LLM 出 `allow` 后,`_autoAllowRequest` 写响应文件 + 删请求文件,但原生 Beacon 面板要等 `BeaconService` 下一次 scan 周期(~2s)才收。新 public `BeaconService.dismissById(reqId)`:同步清 active id + 推进队列 + 发 native dismiss。Lark 先响应路径同步调用。
+- **展开态 Beacon 面板挡住背后内容** — 点面板空白区域之前不响应;现在点非按钮区域就收缩回小圆点,方便看被遮住的代码;窗口 title 变化时自动重新展开。"Open in Memora" 保留在按钮上。
+
+## [0.4.0] — 2026-04-18
+
+Risk Engine + Channel 抽象 + 两种操作模式。Memora 从"被动通知层"演进为"有判断力的代理层"。
+
+### 新增
+- **Channel 抽象** — `ChannelRegistry` 把每个请求 fan-out 到所有启用 channel(本地 Beacon / 飞书 Lark),first-response-wins,其他自动 dismiss。
+- **Risk Engine 三层决策** — Hard Deny(`rm -rf`、凭据路径、`git push --force` ...) / Hard Allow(项目内编辑、只读命令、构建测试、日常 git) / 灰色地带 → LLM advisor(DeepSeek / Claude / OpenAI),静态 + raw 两层 fallback。
+- **新 Approval UI** — 语义动词、AI 建议、关键参数高亮,替代 raw shell 显示。
+- **两种操作模式** — **正常(默认)**:deny/hard-allow 之外都弹通知,LLM verdict 作为参考。**省心(手动开)**:LLM 判 `level != high && rec != deny` 全部 auto-approve。
+- **自动刷新** — FSEvents 监听 `~/.memora/raw/` + 60s 兜底轮询。sessions 自动更新无需点刷新。
+
+### 修复
+- 项目误匹配(case-insensitive + longest-prefix)。
+- Accessibility 权限被 adhoc 签名撤销(CLAUDE.md 禁止 `flutter build + cp`,必须走 `./build.sh`)。
+- Hook 协议:`toolInput` 缺失时从 `requestDetail` 回退;路径正则修复空格。
+- Deny-list 收紧:基于 13005 条真实命令评估,FP -86%(`docs/risk-evaluation-report.md`)。
+
+完整细节见 [release v0.4.0](https://github.com/4over7/Memora/releases/tag/v0.4.0) 和仓库内 `CHANGELOG.md`。
+
 ## [0.3.1] — 2026-04-08
 
 ### 关键修复

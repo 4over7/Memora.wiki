@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.1] — 2026-04-20
+
+Polish release for Unattended Mode.
+
+### Fixed
+- **Hard Allow missed quoted pipes** — `_isDefinitelySafe` split commands by `|;&` without respecting shell quotes, so `grep "A\|B\|C" file` split into broken segments and fell through to the LLM path. Added shell-aware preprocessing: bail out on `$(...)` / backticks; otherwise strip `"..."` / `'...'` before splitting. Common grep-with-alternation now hits layer-2 hard-allow again — no notification, no LLM wait.
+- **Auto-allow panel lingered 1–2s** — after the LLM returned `allow` in Unattended Mode, `_autoAllowRequest` wrote the response file + deleted the request file, but the native Beacon panel stayed visible until `BeaconService` hit its next scan cycle. New public `BeaconService.dismissById(reqId)` synchronously clears active id, advances the queue, and fires a native dismiss. Same fix applies when Lark is the first responder.
+- **Expanded Beacon panel blocking content** — clicking an empty area of the expanded panel used to do nothing. Now it collapses back to the pill so you can see what's behind; the panel auto-re-expands on the next window-title change. "Open in Memora" is still available via the explicit button.
+
+## [0.4.0] — 2026-04-18
+
+Risk Engine + Channel abstraction + two operation modes. Memora now has judgment, not just notification.
+
+### Added
+- **Channel abstraction** — `ChannelRegistry` dispatches each request to all enabled channels (Beacon local, Lark remote), first-response-wins, others dismiss.
+- **Risk Engine (three-layer)** — Hard Deny (`rm -rf`, credential paths, `git push --force` ...) / Hard Allow (project edits, read-only commands, build+test, git day-to-day) / Gray-area → LLM advisor (DeepSeek / Claude / OpenAI) with static + raw fallbacks.
+- **New approval UI** — semantic verb, AI recommendation, highlighted key parameters. Replaces raw shell display.
+- **Two operation modes** — **Normal (default)**: everything outside deny/hard-allow prompts; LLM verdict shown as advice. **Unattended (opt-in)**: LLM `level != high && rec != deny` → auto-approve.
+- **Auto-refresh** — FSEvents watch on `~/.memora/raw/` + 60s polling safety net. Sessions update without pressing refresh.
+
+### Fixed
+- Project-mismatch bug (case-insensitive + longest-prefix match).
+- Accessibility permission revocation from ad-hoc signed builds (CLAUDE.md now forbids `flutter build + cp` — use `./build.sh`).
+- Hook protocol: `requestDetail` fallback for missing `toolInput`; path regex for spaces.
+- Deny-list tightening: -86% false positives (evaluated on 13005 real commands, `docs/risk-evaluation-report.md`).
+
+Full details: see [release v0.4.0](https://github.com/4over7/Memora/releases/tag/v0.4.0) and in-repo `CHANGELOG.md`.
+
 ## [0.3.1] — 2026-04-08
 
 ### Critical fix
