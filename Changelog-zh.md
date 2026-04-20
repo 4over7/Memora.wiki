@@ -1,5 +1,15 @@
 # 更新日志
 
+## [0.4.3] — 2026-04-20
+
+修 `git -C <path>` 绕过 deny-list 的安全漏洞 + 对话历史图片可点击查看。
+
+### 修复
+- **`git -C /path ...` 绕过 deny-list(安全问题)** — CC 常用 `git -C /abs/path <subcmd>` 在指定目录跑 git,但 deny-list 的 7 条 git 规则全都是 `^git\s+push\s+...` 形式,遇到 `git -C /victim push --force` 正则不匹配,直接放行进入 LLM 层 —— LLM 有概率判 allow,是真实 bypass。hard-allow 的 `_gitReadCmd` / `_gitWriteCmd` 同样漏判,导致 `git -C /path log ...` 白白等 7–8 秒。修法:`helpers.dart` 新加 `kGitCmdPrefix` 正则片段(覆盖 `-C <dir>`、`-c <k=v>`、`--git-dir[=|空格]<path>`、`--work-tree[=|空格]<path>`,可重复可缺省),hard-allow 两条正则 + deny_list 全部 7 条 git 规则一起加前缀。5 个 prefix-bypass 回归测试。
+
+### 新增
+- **对话历史图片引用可点击查看** — 消息正文里的 `[Image: source: /abs/path.png]`(CC 附件元数据)现在渲染成紫色可点击"📎 图片"链接,点击用系统 `open` 拉起默认看图 app。`[Image #N]` 无路径占位符渲染成灰色标签。文件不在时 SnackBar 提示。最小实现:不复制、不持久化;`parseMessageSegments` pure-Dart 拆段 + `SelectableText.rich` + `TapGestureRecognizer`;9 个边界测试。
+
 ## [0.4.1] — 2026-04-20
 
 省心模式体验打磨。

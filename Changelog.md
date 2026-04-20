@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.3] — 2026-04-20
+
+Security fix for `git -C <path>` deny-list bypass, plus clickable image references in conversation history.
+
+### Fixed
+- **`git -C /path ...` bypassed deny-list (security)** — CC frequently uses `git -C /abs/path <subcmd>` to run git in a specific directory, but all 7 deny-list git rules were anchored as `^git\s+push\s+...`. A crafted `git -C /victim push --force` sailed past the regex and landed in the LLM layer — where it could be approved. The hard-allow regexes (`_gitReadCmd`, `_gitWriteCmd`) had the symmetric miss: `git -C /path log ...` needlessly waited 7–8s for the LLM. Fix: new `kGitCmdPrefix` fragment in `helpers.dart` covering `-C <dir>`, `-c <k=v>`, `--git-dir[=|space]<path>`, `--work-tree[=|space]<path>` (repeatable, optional). Wired into both hard-allow regexes and all 7 deny-list git rules. 5 prefix-bypass regression tests.
+
+### Added
+- **Image references in chat history are clickable** — `[Image: source: /abs/path.png]` (CC attachment metadata) now renders as a purple "📎 图片" link; tap opens the file with the system default viewer (`open`). `[Image #N]` placeholders without a path render as grey labels. SnackBar explains when the file is no longer on disk. Minimal scope: no copying, no persistence. `parseMessageSegments` (pure Dart) + `SelectableText.rich` + `TapGestureRecognizer`. 9 edge-case tests.
+
 ## [0.4.1] — 2026-04-20
 
 Polish release for Unattended Mode.
