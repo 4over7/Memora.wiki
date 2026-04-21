@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.19] — 2026-04-21
+
+Beacon expanded-state multi-session aggregation + project-level agent config diff.
+
+### Added
+- **Multi-session aggregation in Beacon expanded state** — the previous single-session description ignored Memora's unique angle over CC's in-window recap (CC can't see other windows). Now up to 3 active sessions are aggregated, one per line, with a `(当前)` marker on the session the user is focused on, plus an optional last-line "待你决定: ..." when any session actually needs a decision.
+- **Accurate "which session am I in" detection** — hook writes `ppid` (= `claude` process PID); Dart maintains `_sessionByPid`; foreground terminal PID `pgrep -P` recursion finds CC descendants; `pgrep -x claude` + `lsof -p <pid> -a -d cwd` gives the ground-truth "how many claude processes live in this project" as the upper bound. Falls back to transcript mtime when hook info isn't available.
+- **Dynamic height for Beacon expanded summary** — measures actual text height with `NSString.boundingRect` and clamps to 3–6 lines (51–102pt). Long multi-line summaries no longer get truncated by a hardcoded 48pt × 3-line limit.
+- **Project-level agent config diff** — when 2+ agent configs coexist (`CLAUDE.md` / `AGENTS.md` / `AGENTS.override.md` / `.cursorrules` / `.claude/CLAUDE.md` / `.codex/AGENTS.md`), the L2 section header shows a "对比 & 同步" button. Dialog shows side-by-side LCS line-level diff with red highlighting; column titles are clickable to open the file in the system default editor.
+
+### Fixed
+- **LLM making things up from non-conversation metadata** — `file-history-snapshot` and similar records weigh 5KB+ each and were filling up the 2000-byte tail window, pushing actual conversation out. New transcript pre-filter keeps only User/AI text; tail read expanded from 2000 → 12000 bytes → 1800 chars filtered per session.
+- **Wrong project displayed due to async race** — `_sendExpandedData` has multiple awaits (DB / LLM / file); a slow old request could land after a newer match. Added `_lastMatchedProjectId` guard in `_pushExpandedData` to drop stale updates.
+- **"Zombie" sessions in hot list** — three-layer filter: jsonl mtime < 2h + dead `_sessionByPid` ppid removed + capped by number of alive claude processes in this project.
+- **Literal `\n` shown as text** — prompt was using `'\\n'` (two-char) which some LLMs echoed verbatim. Switched to real newlines + defensive `replaceAll(r'\\[nN]', '\n')`.
+- **Summary char limit** — 80 → 140/180 (aligned with tweet mental model).
+
 ## [0.4.4] — 2026-04-21
 
 Fix for CC v2.1.114+ queued-prompt messages being silently dropped from Memora's UI.

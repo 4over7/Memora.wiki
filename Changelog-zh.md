@@ -1,5 +1,22 @@
 # 更新日志
 
+## [0.4.19] — 2026-04-21
+
+Beacon 展开态多 session 聚合 + 项目级 agent 配置对比。
+
+### 新增
+- **Beacon 展开态多 session 聚合** — 之前只描述单 session,忽略了 Memora 相对 CC recap 的独占价值(CC 看不见别的窗口)。现在 top 3 活跃 session 并列输出,每行一个 session,标 `(当前)` 区分用户焦点,可选最后一行"待你决定:..."。
+- **精准识别"用户当前在哪个 session"** — hook 写 `ppid`(= `claude` 进程 PID);Dart 端维护 `_sessionByPid` 映射;前台终端 PID `pgrep -P` 递归找 CC 后代;`pgrep -x claude` + `lsof -p <pid> -a -d cwd` 给出"本项目活着的 claude 数"作为上限。失败 fallback 到 jsonl mtime。
+- **Beacon 展开态动态高度** — 用 `NSString.boundingRect` 实测文本高度,clamp 到 3-6 行(51-102pt)。140/180 字的长 summary 不再被硬 48pt × 3 行上限吞掉尾巴。
+- **项目级 agent 配置对比** — 项目详情页出现 2+ agent 配置(`CLAUDE.md` / `AGENTS.md` / `AGENTS.override.md` / `.cursorrules` / `.claude/CLAUDE.md` / `.codex/AGENTS.md`)时,L2 section 标题右侧出现"对比 & 同步"按钮,双列 LCS 行级 diff,列头文件名可点击用默认编辑器打开自行修改。
+
+### 修复
+- **LLM 看不到真对话乱凑总结** — `file-history-snapshot` 之类的元数据记录单条 5KB,把 2000 字节 tail 窗口塞满,真对话被挤出。新 transcript 预过滤器只留 User/AI 文本;tail 从 2000 字节扩到 12000 字节 → 过滤后 1800 字/session。
+- **异步 race 导致显示错项目** — `_sendExpandedData` 长 async,用户快速切窗口时旧请求可能覆盖新请求。`_pushExpandedData` 前加 `_lastMatchedProjectId` guard。
+- **hot session 把僵尸拉进来** — 三层滤:mtime < 2h + `_sessionByPid` 已知死的剔除 + 按本项目活 claude 数封顶。
+- **LLM 输出字面 `\n` 被当文本** — prompt 用真换行 + 兜底 `replaceAll(r'\\[nN]', '\n')`。
+- **Summary 字数上限** — 80 → 140/180(对齐 tweet 心智模型)。
+
 ## [0.4.4] — 2026-04-21
 
 修 CC v2.1.114+ queued prompt 在 Memora 里不显示的问题。
