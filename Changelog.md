@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.4] — 2026-04-21
+
+Fix for CC v2.1.114+ queued-prompt messages being silently dropped from Memora's UI.
+
+### Fixed
+- **Queued prompts went missing in the conversation view** — CC v2.1.114 started recording user prompts that arrive while a tool is running as two new event types: `type:"queue-operation"` (transient enqueue record) and `type:"attachment"` + `attachment.type:"queued_command"` (written when CC actually processes the queued prompt, with the text in `prompt`). Memora's ingest matched only `user` / `assistant` and dropped both — the user's bubble vanished and the AI appeared to be answering into thin air. Fix: add `RawAttachment` struct and a dedicated branch for `queued_command`; keep `queue-operation` dropped (the attachment record is sufficient, avoids double-insert). 2 new unit tests.
+- **Historical sessions backfill automatically** — sessions in `~/.memora/raw/claude-code/` containing queued_command records get re-parsed on the next sync cycle after upgrading. No user action required.
+
 ## [0.4.3] — 2026-04-20
 
 Security fix for `git -C <path>` deny-list bypass, plus clickable image references in conversation history.

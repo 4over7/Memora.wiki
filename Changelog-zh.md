@@ -1,5 +1,13 @@
 # 更新日志
 
+## [0.4.4] — 2026-04-21
+
+修 CC v2.1.114+ queued prompt 在 Memora 里不显示的问题。
+
+### 修复
+- **CC v2.1.114+ 的 queued prompt 在 UI 里缺失** — CC 更新后,用户在工具跑完前输入的 prompt 会被 queue。transcript 里新出两种记录:`type:"queue-operation"`(enqueue 瞬间 transient)和 `type:"attachment"` + `attachment.type:"queued_command"`(CC 真正处理时写入,含 `prompt`)。Memora ingest 只 match `user` / `assistant`,两种都被丢 → UI 里看不到用户这条 prompt,只见 AI "凭空回答"。修法:`claude_code.rs` 加 `RawAttachment` struct + `queued_command` 独立分支;`queue-operation` 保持丢弃(attachment 已覆盖,避免重复入库)。2 个新单元测试。
+- **历史 session 自动回填** — `~/.memora/raw/claude-code/` 中含 queued_command 的 session 会在下次 sync 时自动重新 parse,补回之前丢失的用户气泡。无需用户操作。
+
 ## [0.4.3] — 2026-04-20
 
 修 `git -C <path>` 绕过 deny-list 的安全漏洞 + 对话历史图片可点击查看。
