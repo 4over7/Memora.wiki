@@ -1,5 +1,33 @@
 # 更新日志
 
+## [0.5.0] — 2026-04-22
+
+> 自动更新上线 + Beacon 焦点窗口优先 + 黑板带 session 回顾摘要 + 代码 0 warning。**从此版本起,你不再需要手动下载 DMG。**
+
+### Added
+
+- **自动更新（Auto-Update）**: 启动时静默查 GitHub Releases API,有新版本立刻**后台下载** DMG 到 systemTemp。下载完主界面顶部出现紫色 banner "Memora vX.Y.Z 已下载 · 重启完成更新"。用户点 "立即重启" 后,主进程写一段 helper bash(hdiutil attach → cp .app → detach → relaunch)然后 `exit(0)`,helper 静默完成替换并拉起新版本。Settings → About 区也有 "检查更新" 入口,可看进度/重试。**不做自动重启**——用户可能正在调试,强行重启会丢上下文。
+- **Session 回顾摘要**: 项目详情页每张 session 卡片下方新增一段 LLM 生成的会话摘要,跟着 UI 语言。Prompt 不写 commit message 风格的"做了什么",而是覆盖三个维度:
+  - **起因**: 用户为什么发起这次对话
+  - **过程**: 讨论了什么、走了哪些方向、试过什么
+  - **阶段性进展**: 完成 / 决定 / 待办 / 还在讨论 / 卡住
+
+  目的:让用户日后翻 session 列表时能瞄一眼判断"这个会话跟我想找的东西相关吗"。
+  - **触发**: 点"黑板"按钮时顺带触发,按钮上显示进度 "总结对话 12/33"
+  - **缓存**: `~/.memora/session-summaries/<session_id>.json`,`messageCount` 不变就跳过 LLM
+  - **并发**: 3 路并行
+  - **无 LLM**: 静默不显示该行
+
+### Fixed
+
+- **Beacon 后台 hook 抢走焦点窗口的项目展示**: 用户在 Memora 窗口编辑代码时,speakout 后台的 claude session 触发 Hard Allow hook,Beacon 突然切到 speakout。修法:`notifyActiveProject` 简化成只记录 `_lastHookProjectPath`(供 window title 为空时回退),不再写 `_lastMatchedProjectId`、不再触发 expanded 推送。**窗口聚焦成为 Beacon 项目上下文的唯一来源**。
+- **审批弹出后 dismiss 不恢复用户原始意图**: 之前 `dismissNotification` 写死"前台 app 是编程类 → expanded",违背"用户在审批弹出前手动收缩了 → 审批结束应该回到 collapsed"的常识。新加 `stateBeforeNotification` 快照,dismiss 时优先恢复快照值。
+
+### Technical
+
+- **代码 0 warning**: `flutter analyze` 之前 20 个 issue + Swift 编译 1 个 unused var,本版全部清完。`flutter test`: 297/297 全过。
+- 新增 `lib/src/update_service.dart`(精简自 speakout,~230 行)。
+
 ## [0.4.19] — 2026-04-21
 
 Beacon 展开态多 session 聚合 + 项目级 agent 配置对比。

@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.5.0] — 2026-04-22
+
+> Auto-update goes live + Beacon focus-window priority + per-session retrospective summaries + 0 warnings. **From this version, you no longer need to manually download DMGs.**
+
+### Added
+
+- **Auto-update**: app launch silently queries GitHub Releases API; new version triggers **background DMG download** to systemTemp. When ready, a purple banner appears at the top of the main window: "Memora vX.Y.Z ready · restart to install". Click "Restart now" → main process writes a helper bash (hdiutil attach → cp .app → detach → relaunch) then `exit(0)`; helper silently completes the swap and launches the new version. Settings → About also has a "Check for updates" entry showing progress / retry. **No auto-restart** — you might be debugging, force-restart would lose context.
+- **Per-session retrospective summary**: each session card under "DIALOGUE · 过程" now shows an LLM-generated summary in your UI language. Prompt does NOT write commit-message-style "what was done"; instead covers three angles:
+  - **Origin**: why you started this session (what bug, what to build, what to explore)
+  - **Process**: what was discussed, directions taken, things tried, blockers hit
+  - **Progress**: where it landed (done / decided / pending / still discussing / stuck)
+
+  Goal: help you later glance at the session list and judge "is this relevant to what I'm looking for now?"
+  - Triggered by clicking the **Blackboard** button (button shows progress "Summarizing 12/33")
+  - Cached at `~/.memora/session-summaries/<session_id>.json`, fingerprinted by `messageCount` — no conversation update means no LLM call on next click
+  - 3-way concurrent (avoids serial latency on 30+ sessions)
+  - No LLM configured → row silently hidden, no empty space
+
+### Fixed
+
+- **Beacon hijacked by background hook from another project**: while editing in Memora's window, a background `claude` session in `speakout` would trigger a Hard Allow hook and Beacon would suddenly switch to showing speakout. Fix: `notifyActiveProject` simplified to only record `_lastHookProjectPath` (used as fallback when window title is empty), no longer writes `_lastMatchedProjectId` or pushes expanded state. **Window focus is now the SOLE source** of Beacon's project context.
+- **Approval dismiss didn't respect user's prior intent**: previously `dismissNotification` hardcoded "foreground app is coding-class → expanded", contradicting "user manually collapsed before approval popped → should return to collapsed after dismiss". Added `stateBeforeNotification` snapshot — `dismissNotification` restores it preferentially, only falling back to old "frontmost app type" heuristic for cold-launch direct approval.
+
+### Technical
+
+- **0 warnings**: previously `flutter analyze` had 20 issues + Swift compiler 1 unused var. All cleaned. `flutter test`: 297/297 pass.
+- New `lib/src/update_service.dart` (slimmed-down port from speakout, ~230 lines).
+
 ## [0.4.19] — 2026-04-21
 
 Beacon expanded-state multi-session aggregation + project-level agent config diff.
