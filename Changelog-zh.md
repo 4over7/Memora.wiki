@@ -1,5 +1,37 @@
 # 更新日志
 
+## [0.5.7] — 2026-04-26
+
+> ⚠️ **修一个潜伏所有版本的 db corruption 根因**：FTS5 全文索引 segment 失控膨胀导致 `~/.memora/memora.db` 涨到 6 GB，最终磁盘满 → SQLite "database disk image is malformed" → 所有 ingest 失败 → UI 数据冻结。**所有用户都建议升级**（你的 db 可能也在膨胀）。
+
+### Critical Fixed
+
+`crates/memora-core/src/db.rs::ingest_session` 之前是"全量替换"模式——每次 raw 文件 size 变化（FSEvents 每次 jsonl append 都触发），就 `DELETE FROM messages WHERE session_id = ? + INSERT all`。FTS5 contentless 模式下 DELETE 写 tombstone segment、INSERT 写新 segment，auto-merge 跟不上 churn → segments 累积到 **94 万**（messages 才 4.5 万行，**21 倍异常**）→ fts_data 涨到 3.6 GB → db 涨到 6 GB → 磁盘满 → wal 写 ENOSPC → 半写 frame → `database disk image is malformed`。
+
+**修法**：`ingest_session` 改增量——先 SELECT existing message id 集合，只 INSERT 不在集合里的（CC append-only + parse_session 已 dedup → 安全）。effect: sync 一个长了 3 条的 jsonl 只产生 3 个 FTS segment（之前是 500 个）。
+
+### 老用户升级路径
+
+自更新拿到 v0.5.7 之后，**老 db 还是膨胀状态**——可以手动跑一次 hot fix 缩 db：
+
+```bash
+pkill -f "Memora.app/Contents/MacOS/memora"
+sqlite3 ~/.memora/memora.db "INSERT INTO messages_fts(messages_fts) VALUES('rebuild'); VACUUM;"
+open /Applications/Memora.app
+```
+
+本机实测 **6.35 GB → 34 MB（缩 99.5%），耗时 ~2 秒，数据零丢失**（108 sessions, 45216 messages 不变）。
+
+### 自 v0.5.0 以来累积变化（中间 v0.5.1～v0.5.6 dogfood，未单独 release）
+
+- **windowID ↔ session 映射**：私有 AX API 拿 focused window CGWindowID，hook 触发时绑定，同 ghostty 多窗口能精准识别"焦点哪个标哪个 session"
+- **摘要 cross-source 综合**：LLM 注入 git branch + 关联 commits + prompt 硬约束保留版本号/hash/数字
+- **同 app 多窗口切换 Beacon 重新计算**：Swift fromAX 不 dedupe + Dart 去掉 project.id 去重
+- **iTerm2 BFS**：4 层穿透 iTerm2 → iTermServer → login → zsh 找 shell
+- **自更新 helper 自动清 quarantine**：飞书/AirDrop 等渠道传播也能直接启动
+- **build.sh 在打 DMG 前先 staple .app**：之前只 staple DMG，从 DMG 拖出来的 .app 没 ticket，离线/VPN 异常时无法首次启动
+- **终端类窗口用 PID → cwd 反查项目**：Codex CLI / 普通 cd 终端也能展开 Beacon
+
 ## [0.5.0] — 2026-04-22
 
 > 自动更新上线 + Beacon 焦点窗口优先 + 黑板带 session 回顾摘要 + 代码 0 warning。**从此版本起,你不再需要手动下载 DMG。**

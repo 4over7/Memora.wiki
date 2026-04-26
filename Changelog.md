@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.5.7] — 2026-04-26
+
+> ⚠️ **Critical fix for a long-latent db corruption root cause**: FTS5 full-text index segments grew out of control, causing `~/.memora/memora.db` to balloon to 6 GB. Eventually the disk filled up → SQLite `database disk image is malformed` → all ingest failed → UI data frozen. **All users should upgrade**.
+
+### Critical Fixed
+
+`crates/memora-core/src/db.rs::ingest_session` was in "full replacement" mode — every time the raw file's size changed (FSEvents fires on every jsonl append), it would `DELETE FROM messages WHERE session_id = ? + INSERT all`. In FTS5 contentless mode, DELETE writes a tombstone segment and INSERT writes a new segment; auto-merge couldn't keep up with the churn → segments accumulated to **943,557** (vs 45,216 messages → 21x abnormal) → fts_data 3.6 GB → db 6 GB → disk full → wal write ENOSPC → half-written frame → `database disk image is malformed`.
+
+**Fix**: `ingest_session` now incremental — SELECT existing message id set first, only INSERT messages not in the set. Safe because CC is append-only and `parse_session` already dedupes. Effect: a sync of a jsonl that grew by 3 lines now produces 3 FTS segments instead of 500.
+
+### Upgrade path for existing users
+
+After auto-update brings v0.5.7, your existing db is still bloated. Manual hot fix:
+
+```bash
+pkill -f "Memora.app/Contents/MacOS/memora"
+sqlite3 ~/.memora/memora.db "INSERT INTO messages_fts(messages_fts) VALUES('rebuild'); VACUUM;"
+open /Applications/Memora.app
+```
+
+Tested locally: db **6.35 GB → 34 MB (99.5% reduction)** in ~2 seconds, zero data loss.
+
+### Cumulative changes since v0.5.0 (intermediate v0.5.1–v0.5.6 dogfood, not separately released)
+
+- **windowID ↔ session mapping**: Private AX API (`_AXUIElementGetWindow`) → focused window CGWindowID, bound to sessionId on hook trigger. Same ghostty multi-window can now precisely identify "which window has focus → which session"
+- **Session summary cross-source synthesis**: LLM gets git branch + linked commits + prompt hard constraints to preserve version numbers / hashes / numbers
+- **Same-app multi-window switching now refreshes Beacon**: Swift `fromAX` no dedupe + Dart removed project.id dedupe
+- **iTerm2 BFS**: 4-level traversal `iTerm2 → iTermServer → login → zsh` to find shell
+- **Auto-update helper auto-clears quarantine**: feishu/AirDrop transmitted DMGs now launch directly
+- **build.sh staples .app before building DMG**: previously only DMG was stapled; .app extracted from DMG had no ticket and failed to launch offline / under VPN issues
+- **Terminal windows use PID → cwd to find project**: Codex CLI / plain cd terminals can now expand Beacon
+
 ## [0.5.0] — 2026-04-22
 
 > Auto-update goes live + Beacon focus-window priority + per-session retrospective summaries + 0 warnings. **From this version, you no longer need to manually download DMGs.**
