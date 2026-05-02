@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.5.8] — 2026-05-02
+
+> 🛠️ **Two latent bugs fixed**: ① long-session token count was O(N²) inflated (a 215.7M-tokens session was actually only a few M); ② large projects (10K+ messages) hit Blackboard 60s timeout. Plus two minor fixes.
+
+### Fixed
+
+#### ① Token count O(N²) inflation (affects all users)
+
+`crates/memora-ingest/src/claude_code.rs::RawUsage::total_input` was summing `cache_read_input_tokens` into session.total_tokens. But cache_read counts "how many cached tokens this LLM call read" — in a long conversation, every prior message lives in prompt cache, and each Nth assistant inference reads the entire history out of cache once. **Summing cache_read across an entire session = counting the same content N times (O(N²))**.
+
+A 410-message session producing **215.7M tokens** in the UI was caused by this bug (real independent content was about 1/40 of that).
+
+**Fix**: `total_input = input_tokens + cache_creation_input_tokens`, no longer adds cache_read. Paired with a one-time data migration (`pragma user_version=1`): all sessions.raw_size set to -1, next sync triggers full reingest, session.token_count is overwritten with the new formula. **First sync after upgrade reingests all historical sessions**; UI token counts will gradually drop from inflated values to real values.
+
+#### ② BiggerLadder-class large projects hit Blackboard 60s timeout
+
+`lib/src/llm_service.dart::_callOpenAI` had a hardcoded 60s. BiggerLadder (50 commits / 14 sessions / 10269 msgs) clicking Blackboard reported `TimeoutException after 0:01:00: Future not completed`.
+
+**Fix**:
+- `complete()` accepts an optional `timeout`; Anthropic default 30s→60s, OpenAI default 60s→120s; Blackboard / Drift / Spark long tasks explicitly pass 180s
+- Added `_postWithRetry`: `TimeoutException` / `SocketException` / `ClientException` auto-retry once (2s gap)
+- On failure, UI no longer wipes the Blackboard — the previous result stays, with a red banner at the top "Refresh failed, showing previous result" + Retry button. Error dialog only when there's no previous result at all.
+
+#### Minor fixes
+
+- **Back button stops working after session→session switch**: `_pickSession`'s setState was unconditionally overwriting `_previousView`, so a session→session switch made `_previousView = _View.session`; clicking Back set view to session = no change = "button broken". Fix: only update `_previousView` when entering from a non-session view.
+- **Beacon doesn't collapse when focus moves to non-coding app**: `checkAndNotifyWindow` guard was rejecting both `.notification` and `!isMouseOver`, but mouse hover is a hover state (not active state) and focus moving away is a stronger signal. Fix: keep only the `.notification` guard.
+
+### Added
+
+- **LLM call logs to `~/.memora/logs/llm-YYYY-MM-DD.log`**: in release builds, `debugPrint` is swallowed by macOS unified log. `_postWithRetry` now writes synchronously to a file, rotated by date, failures silently caught. One line per record, makes it easy to grep/awk-stat real latency vs input/output sizes.
+- Design docs `docs/wiki/blackboard-timeout-fix.md` (this fix's plan) + `docs/wiki/session-summary-multilayer.md` (multi-layer session summary draft, ⏸ deferred).
+
+### Technical
+
+- `crates/memora-ingest/src/claude_code.rs:60-72`: `RawUsage::total_input()` formula tightened
+- `crates/memora-core/src/db.rs:117-138`: `pragma user_version` data-migration mechanism
+- `lib/src/llm_service.dart:223-380`: `complete(timeout)` + `_postWithRetry` + `_appendLlmLog`
+- `lib/src/spark_service.dart`: Blackboard / Drift / Spark / SessionSummary explicit timeouts
+- `lib/src/app.dart`: `_blackboardRefreshError` + UI red banner + `_pickSession` previousView guard
+- Tests: `flutter test` 297/297 + `cargo test --workspace` 1/1 + `flutter analyze` 0 issues
+
 ## [0.5.7] — 2026-04-26
 
 > ⚠️ **Critical fix for a long-latent db corruption root cause**: FTS5 full-text index segments grew out of control, causing `~/.memora/memora.db` to balloon to 6 GB. Eventually the disk filled up → SQLite `database disk image is malformed` → all ingest failed → UI data frozen. **All users should upgrade**.

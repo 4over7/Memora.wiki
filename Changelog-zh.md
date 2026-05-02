@@ -1,5 +1,47 @@
 # 更新日志
 
+## [0.5.8] — 2026-05-02
+
+> 🛠️ **修两个潜伏 bug**：① 长 session token 数 O(N²) 严重虚高（一次 215.7M tokens 的 session 真实只有几 M）；② 大项目（10K+ 消息）点 Blackboard 60s 撞 timeout。再附两个小修。
+
+### Fixed
+
+#### ① Token 数 O(N²) 严重虚高（影响所有用户）
+
+`crates/memora-ingest/src/claude_code.rs::RawUsage::total_input` 把 `cache_read_input_tokens` 也累加到 session.total_tokens。但 cache_read 是"这次 LLM 推理读了多少缓存"——一个对话里前面所有消息都会进 prompt cache，第 N 条 assistant 推理时把整段历史从缓存读出来一次。**跨整 session 累加 cache_read = 把同一份内容数 N 次（O(N²)）**。
+
+实测 410 条消息的 session 跑出 **215.7M tokens** 就是这样来的（真实独立内容总量约 1/40）。
+
+**修法**：`total_input = input_tokens + cache_creation_input_tokens`，不再加 cache_read。配套数据迁移（`pragma user_version=1` 控制只跑一次）：所有 sessions.raw_size 设 -1，下次 sync 触发全量 reingest，session.token_count 用新公式覆盖。**升级后第一次 sync 会重新 ingest 所有历史 session**，期间 UI 上的 token 数会陆续从虚高值降到真实值。
+
+#### ② BiggerLadder 等大项目点 Blackboard 60s 撞 timeout
+
+`lib/src/llm_service.dart::_callOpenAI` 写死 60s。BiggerLadder（50 commits / 14 sessions / 10269 msgs）点 Blackboard 报 `TimeoutException after 0:01:00: Future not completed`。
+
+**修法**：
+- `complete()` 加可选 `timeout` 参数，Anthropic 默认 30s→60s、OpenAI 60s→120s；Blackboard / Drift / Spark 长任务显式传 180s
+- 新增 `_postWithRetry`：`TimeoutException` / `SocketException` / `ClientException` 自动重试 1 次（隔 2s）
+- 失败时 UI 不再清空黑板——保留上次结果，顶部红条提示"刷新失败，显示历史结果"+ 重试按钮，没有历史结果才弹错误框
+
+#### 附带小修
+
+- **session → session 切换后返回按钮失效**：`_pickSession` 的 setState 无条件覆盖 `_previousView`，session→session 切换时被覆盖成 `_View.session`，点返回时 view 没变化看起来"按钮失效"。修：只有从非 session view 进入时才更新 `_previousView`。
+- **Beacon 焦点切到非编程 app 不收回**：`checkAndNotifyWindow` 守卫多拦了 `!isMouseOver`，但鼠标 hover 是悬停态、不是激活态。修：守卫只保留 `.notification`（审批弹出不能被打扰），focus 切走立即 collapse。
+
+### Added
+
+- **LLM 调用本地日志文件 `~/.memora/logs/llm-YYYY-MM-DD.log`**：release build 下 `debugPrint` 被 macOS unified log 吞掉。`_postWithRetry` 现在同步写文件，按日切分自然滚动，失败 silently catch。一行一条记录，方便后续 grep/awk 统计真实耗时与 input/output 大小关系。
+- 设计文档 `docs/wiki/blackboard-timeout-fix.md`（本次方案）+ `docs/wiki/session-summary-multilayer.md`（多层 session 摘要设计草案，⏸ 待立项）
+
+### Technical
+
+- `crates/memora-ingest/src/claude_code.rs:60-72`：`RawUsage::total_input()` 公式收紧
+- `crates/memora-core/src/db.rs:117-138`：`pragma user_version` 数据迁移机制
+- `lib/src/llm_service.dart:223-380`：`complete(timeout)` + `_postWithRetry` + `_appendLlmLog`
+- `lib/src/spark_service.dart`：Blackboard / Drift / Spark / SessionSummary 显式声明 timeout
+- `lib/src/app.dart`：`_blackboardRefreshError` + UI 红条 + `_pickSession` previousView 守卫
+- 测试：`flutter test` 297/297 + `cargo test --workspace` 1/1 + `flutter analyze` 0 issue
+
 ## [0.5.7] — 2026-04-26
 
 > ⚠️ **修一个潜伏所有版本的 db corruption 根因**：FTS5 全文索引 segment 失控膨胀导致 `~/.memora/memora.db` 涨到 6 GB，最终磁盘满 → SQLite "database disk image is malformed" → 所有 ingest 失败 → UI 数据冻结。**所有用户都建议升级**（你的 db 可能也在膨胀）。
