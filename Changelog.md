@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.6.0] — 2026-05-06
+
+> ✨ Project view token stat upgraded from a single number to "total + 4-class breakdown on hover"; data layer now stores 4 token classes separately. Exported conversations auto-copy the file path to clipboard, and the default filename uses a human-readable timestamp.
+
+### Added
+
+#### ① Token stat chip + Tooltip with 4-class breakdown on project page
+
+Previously the chip row showed only sessions / messages / commits — token data was visible on session cards ("2.5M tokens") but never aggregated to the project level.
+
+**Change**: a purple token chip now shows project-wide total (formatted K/M/B). Hover expands 4 classes: `Input` / `Cache write` / `Output` (these three sum to total) + `Cache read` (labeled "not counted in total — re-reads of prior context", to avoid confusing it with the cache_read accumulation that v0.5.8 fixed).
+
+#### ② Auto-copy file path to clipboard when exporting a conversation
+
+The natural follow-up after saving is to paste the path back into an AI chat to continue from there — saves a manual copy. SnackBar now reads "Saved to X · Path copied to clipboard".
+
+#### ③ Default export filename uses human-readable time format
+
+`MerchantAI_recall_1778059262327.md` → `MerchantAI_recall_2026-05-06_18-21-02.md`. No `:`, filesystem/tooling friendly, lexicographic sort = chronological sort.
+
+### Changed
+
+- **Data layer: session tokens stored as 4 separate columns**: `SessionStats` adds `input_tokens / cache_creation_tokens / cache_read_tokens / output_tokens`. `total_tokens` is derived as `input + cache_creation + output` (cache_read still kept out of total). `sessions` table gets 4 ALTER columns; `pragma user_version=2` triggers a one-time full reingest to backfill old session rows (same approach as v0.5.8). **The first sync after upgrade will reingest all historical sessions**.
+- **Rust API exposes 4-class breakdown to Flutter**: `ProjectInfo` / `SessionInfo` get 4 new fields each; `flutter_rust_bridge` regenerated.
+
+### Test
+
+- `flutter test` 297/297 + `cargo test --workspace` all pass + `flutter analyze` 0 issues
+- Local dogfood: after reingest, chip shows project-level aggregate; Tooltip 4-class breakdown renders correctly
+
+---
+
 ## [0.5.8] — 2026-05-02
 
 > 🛠️ **Two latent bugs fixed**: ① long-session token count was O(N²) inflated (a 215.7M-tokens session was actually only a few M); ② large projects (10K+ messages) hit Blackboard 60s timeout. Plus two minor fixes.

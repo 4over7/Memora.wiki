@@ -1,5 +1,37 @@
 # 更新日志
 
+## [0.6.0] — 2026-05-06
+
+> ✨ 项目页 token 统计从单数字升级成"总数 + 4 类细分悬停"，配套数据层把 4 类 token 分别落库；导出对话时自动复制路径到剪贴板，文件名也从毫秒时间戳换成易读格式。
+
+### Added
+
+#### ① 项目页加 token 统计 chip + Tooltip 4 类细分
+
+之前 chip 行只有"对话/消息/提交"三项，token 数据其实在 session 卡片显示了（"2.5M tokens"），但项目级没汇总。
+
+**改动**：chip 行新增紫色 token chip 显示全项目 total（用 K/M/B 格式化），鼠标悬停展开 4 类——`新输入` / `写缓存` / `输出`（这三项加起来等于 total）+ `缓存命中`（标注"不计入总数：同一份上下文反复读取"，避免再次困惑 v0.5.8 修过的 cache_read 累加问题）。
+
+#### ② 导出对话保存后自动复制文件路径到剪贴板
+
+常见后续动作是把路径贴回 AI 对话里继续讨论历史，省一次手动复制。SnackBar 文案改成"已保存到 X · 路径已复制到剪贴板"。
+
+#### ③ 导出对话默认文件名换成易读时间格式
+
+`MerchantAI_recall_1778059262327.md` → `MerchantAI_recall_2026-05-06_18-21-02.md`。无 `:`、文件系统/工具友好、字母排序 = 时间排序。
+
+### Changed
+
+- **数据层：session token 拆 4 列存储**：`SessionStats` 新增 `input_tokens / cache_creation_tokens / cache_read_tokens / output_tokens` 4 个字段，`total_tokens` 派生为 `input + cache_creation + output`（仍保持 cache_read 不进 total 的口径）。`sessions` 表 ALTER 加 4 列；`pragma user_version=2` 触发一次性全量 reingest，让旧 session 行回填 4 类细分（跟 v0.5.8 同样套路）。**升级后第一次 sync 会重新 ingest 所有历史 session**。
+- **Rust API 暴露 4 类细分给 Flutter**：`ProjectInfo` / `SessionInfo` 各加 4 个字段，`flutter_rust_bridge` 重新生成。
+
+### Test
+
+- `flutter test` 297/297 + `cargo test --workspace` 全通过 + `flutter analyze` 0 issue
+- 本地 dogfood：reingest 后 chip 显示项目级汇总数字，Tooltip 4 类细分展示正常
+
+---
+
 ## [0.5.8] — 2026-05-02
 
 > 🛠️ **修两个潜伏 bug**：① 长 session token 数 O(N²) 严重虚高（一次 215.7M tokens 的 session 真实只有几 M）；② 大项目（10K+ 消息）点 Blackboard 60s 撞 timeout。再附两个小修。
