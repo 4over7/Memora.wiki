@@ -1,5 +1,84 @@
 # 更新日志
 
+## [0.7.0] — 2026-05-11
+
+> 🔒 **飞书托管模式上线**。开关打开后，AI 工具的工具调用审批走飞书私信：90% 由 AI 自动批静默放过，剩下 10% 真需要决策时双通道同时弹（Beacon + 飞书私信），任一通道响应即放行。出差 / 离开电脑也能完整跑 AI 工作流，hook 等响应可长达 30 分钟（Phase 1 保守值，Phase 2 会拉到 24 小时）。**39 commits** 含一大批 v0.4 留下的实现 bug 修复。
+
+### Added
+
+#### ① 飞书托管模式（核心新功能）
+
+Settings → 通知渠道 → 飞书托管，开关一打开，所有 PreToolUse 审批走飞书 P2P 私信。设计要点：
+
+- **AI 优先决策**：deny-list 命中直接拒（沉默不通知）；Risk Engine 判 low / medium 自动批准（飞书完全静默）；只有 LLM 判定 high 或 ask 时才发卡等待用户
+- **Beacon 立即 / 飞书延后（v2 时序）**：用户在电脑前时 Beacon 0 延迟立即弹（v2 设计原则——本地通道不被 LLM 阻塞）；离开电脑后 5-10 秒 LLM 跑完才决定要不要也发飞书。任一通道响应即放行（first-response-wins）
+- **飞书审批 UX**：用户在飞书回 `y` / `n`，或对卡片加 👍 / 👎 reaction → Memora 在 reply 上加 🆗 表情回执 + 在卡片下发 `✓ 已批准` / `✗ 已拒绝` thread reply，让你知道这条审批已被处理
+- **卡片初始就带 AI 建议**：不再先"分析中..."再后续 reply，减少飞书消息数 3:1
+- **Hook 端 timeout**：1800 秒（Phase 1 保守值）/ 86400 秒（Phase 2 准备好的 24 小时上限）
+
+详细设计文档：`docs/wiki/approval-modes-design.md` v2 + `docs/wiki/lark-managed-mode.md`。
+
+#### ② Settings UI 整理
+
+- **风险评估模式 radio 三态**（替代原"风险引擎 + 省心模式"两 toggle）：不启用 / AI 辅助（默认）/ AI 自动批，单一线性的心智模型
+- **Lark channel toggle = 飞书托管 toggle 合并**：UI 一个开关同时控制 channel 启用 + 托管 config
+- **Beacon tab 合并到"通知渠道"**：Beacon 和飞书托管都是通知输出，归到一个 tab 下
+- **"项目角色" 改名 "AI 编程设置"**：标签更易理解
+
+#### ③ Blackboard 三栏长内容支持折叠
+
+LLM 输出 90+ 条目时不再撑爆页面：默认显示前 8 条，超出部分"展开剩余 N 条"按钮按需展示。
+
+#### ④ Commit 时间线分页加载
+
+项目页 commit chip 显示**真实总数**（之前用 fetch list 长度，limit 50 时显示 "50" 误导）。折叠区底部加"显示更多 50 条"按钮按需 fetch。
+
+#### ⑤ LarkChannel 失败诊断
+
+新增 `lastError` 字段 + `~/.memora/logs/lark-*.log` 日志，UI 显示真实错误（不再笼统报"未安装"）。
+
+### Changed
+
+- **审批模式三选一**：原本有 A（Beacon-only）/ B（开飞书但不开托管）/ C（飞书托管）三种，B 模式用户群微到可忽略，本次合并到 C
+- **dispatch 非托管模式不参与 Lark fan-out**：避免飞书刷屏。Lark 只在托管模式 LLM 判 high / ask 时单独发卡
+- **`_isDefinitelySafe` shell 解析剥离 redirect**：`ls 2>&1 | head` 等 readonly 命令不再因 `&` 字符被切分误判为灰色地带
+- **省心模式 rec=ask 不再自动批**：LLM 明确要求人工判断时不该被悄悄放（之前漏判）
+- **Codex token 解析**（之前一直 0）：Codex jsonl 里 `event_msg.token_count` 事件，按 OpenAI 协议反向语义映射到 Memora 内部 4 类字段
+- **Archived 对话折叠**：默认主列表只显示未存档，末尾加"📦 N 个已存档"折叠节
+- **Hook reason 按 source 区分**：CC 看到的 `permissionDecisionReason` 不再硬编码 `"Beacon: user denied"`，按 Memora / Beacon / 飞书 / deny-list 等来源填具体原因
+
+### Fixed
+
+修复了一批 v0.4 上线后陆续发现的实现 bug：
+
+- **Beacon 67% 通知 1ms 闪过**：`onRequestParsed` 是 async 但 `_scanRequestFiles` 没 await，BeaconService 抢先 SHOW 然后被 hard-allow 路径 dismiss。修法：await callback 让 callback 决定完再加 queue
+- **双 Memora 实例 race**：build.sh `osascript quit` 只杀 LSDatabase 注册的 /Applications 实例，build 目录直接启动的不管；`pkill -x Memora` 也大小写错了（实际进程名 `memora` 小写）。修：build.sh 加 `pkill -x memora`
+- **缓存命中场景 Beacon 仍然 67ms 闪过**：托管模式 callback 走 Future race + 30ms timeout 防同步早返回前 SHOW
+- **飞书回复 y / n 完全无效**：LarkChannel.pollOnce v0.4 只拉 reactions 不拉 text reply，托管模式实际不可用。加 `+chat-messages-list --user-id` 拉 P2P 私信
+- **Blackboard / Drift / Spark JSON 截断**：Anthropic `max_tokens` 写死 2048 不够长 JSON 输出。加 `maxTokens` 可选参数，长任务显式传 8192
+- **Lark cli 在 macOS .app 找不到**：PATH 不全 + lark-cli shebang `env node` 找不到 node。改用绝对路径 + 给子进程显式增强 PATH
+- **Lark cli `--receive-id` 已废**：改 `--user-id`（私信）/ `--chat-id`（群聊）
+- **飞书卡片 V2 schema `tag:action` 已废**：改用 `div + lark_md` 纯文本提示行
+- **`kDefaultLarkReceiver` 硬编码 Leon 的 open_id**：改为空字符串 + 空 receiver 守卫（之前任何人开 Lark 都默认发到 Leon 飞书，安全隐患）
+- **Lark channel toggle 点了不响应**：v0.4 `onChanged` 漏调 `LarkChannel.setEnabled(v)`
+- **托管模式自己响应卡片下没 reply 反馈**：用户回 y / n 后只有 🆗 表情，缺"已批准 / 已拒绝"文字。加 LarkChannel.handleInboundEvent 主动发反馈 reply
+
+### Technical
+
+- 新增 `lib/src/managed_mode_service.dart` — 托管 config IPC（`~/.memora/managed-mode.json`）
+- 重构 `lib/src/channels/lark_channel.dart` — 路径解析 + 环境注入 + lastError + reply 拉取 + 表情回执 + 自己响应 reply 反馈
+- 新增 `lib/src/channels/channel_registry.dart::dispatch(channels:)` + `attachLateChannel()` — 支持选择性 fan-out + 后期 attach
+- `crates/memora-hook/src/main.rs` — 读托管 config 动态 timeout + response reason 透传
+- `crates/memora-core/src/hook_installer.rs` — CC settings.json `PreToolUse.timeout` 60s → 86400s
+
+### Test
+
+- `flutter test` 282 passed / 15 skipped（v2 stale 标 skip，等待 mock 架构重写）
+- `cargo test --workspace` 全过
+- `flutter analyze` 0 issue
+
+---
+
 ## [0.6.0] — 2026-05-06
 
 > ✨ 项目页 token 统计从单数字升级成"总数 + 4 类细分悬停"，配套数据层把 4 类 token 分别落库；导出对话时自动复制路径到剪贴板，文件名也从毫秒时间戳换成易读格式。

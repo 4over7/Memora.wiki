@@ -1,5 +1,84 @@
 # Changelog
 
+## [0.7.0] — 2026-05-11
+
+> 🔒 **Lark Managed Mode is live**. Flip the toggle and AI tool-call approvals route through Lark P2P chat: ~90% auto-approved silently by the AI; the remaining ~10% fan out to both Beacon and Lark, first response wins. Walk away from your desk and your AI workflow keeps running — hooks now wait up to 30 minutes (Phase 1 conservative cap, Phase 2 will lift to 24 hours). **39 commits** including a stack of v0.4-era implementation bug fixes.
+
+### Added
+
+#### ① Lark Managed Mode (headline feature)
+
+Settings → Notification channels → Lark Managed. When enabled, every PreToolUse approval routes to Lark P2P chat. Design highlights:
+
+- **AI-first decisioning**: deny-list hits → silent reject (no notification); Risk Engine `low` / `medium` → auto-approve (Lark stays silent); only when LLM judges `high` or `ask` does the card go out for a human call
+- **Beacon immediate / Lark deferred (v2 timing)**: at the desk, Beacon pops with 0 delay (v2 principle — local channel is never blocked by the LLM); away from the desk, ~5–10s later the LLM finishes and decides whether to also send Lark. First response wins (`first-response-wins`)
+- **Lark approval UX**: reply `y`/`n` or 👍/👎 reaction → Memora adds 🆗 reaction ack on your reply + posts a `✓ Approved` / `✗ Denied` thread reply under the card so you see the outcome
+- **Card carries AI suggestion from the start** (no more "analyzing..." pre-reply), 3:1 reduction in Lark messages
+- **Hook-side timeout**: 1800s (Phase 1 conservative) / 86400s (Phase 2 24h cap ready)
+
+Design docs: `docs/wiki/approval-modes-design.md` v2 + `docs/wiki/lark-managed-mode.md`.
+
+#### ② Settings UI cleanup
+
+- **Risk Engine mode as a 3-state radio** (replaces "Risk Engine + Unattended" two-toggle): Off / AI Advisory (default) / AI Auto-approve, single linear mental model
+- **Lark channel toggle == Lark Managed toggle** (merged): one UI switch controls both channel enablement and managed config
+- **Beacon tab merged into Notification channels**: Beacon and Lark Managed are both notification outputs, grouped under one tab
+- **"Project role" renamed to "AI coding settings"**
+
+#### ③ Blackboard 3-column collapsible for long LLM output
+
+When the LLM emits 90+ items the page no longer overflows: top 8 shown by default, "Show remaining N" expands on demand.
+
+#### ④ Commit timeline pagination
+
+Project page commit chip shows the **real total count** (previously showed fetch list length — capped at 50 was misleading). "Show 50 more" button at the bottom fetches on demand.
+
+#### ⑤ LarkChannel failure diagnostics
+
+New `lastError` field + `~/.memora/logs/lark-*.log` log; UI surfaces the real error (no more generic "Lark CLI not installed").
+
+### Changed
+
+- **Approval modes consolidated to two**: dropped Mode B (Lark enabled without managed) — user base for that middle state is negligible; merged into Mode C
+- **Non-managed mode does NOT fan out to Lark**: avoids Lark spam. Lark only goes out in managed mode when LLM says `high` / `ask`
+- **`_isDefinitelySafe` shell parsing strips redirects**: `ls 2>&1 | head` no longer gets split on `&` and misclassified as ambiguous
+- **Unattended `rec=ask` no longer auto-approved**: when the LLM explicitly asks for human judgment we shouldn't silently approve (previous bug)
+- **Codex token parsing** (was always 0): Codex jsonl carries `event_msg.token_count` events, now mapped to Memora's 4-class fields per OpenAI semantics
+- **Archived conversations collapsed**: main list shows unarchived only by default; trailing "📦 N archived" expander
+- **Hook reason source-aware**: `permissionDecisionReason` no longer hardcoded `"Beacon: user denied"` — now filled with the actual source (Memora / Beacon / Lark / deny-list etc.)
+
+### Fixed
+
+A batch of v0.4-era implementation bugs cleared:
+
+- **Beacon notification flashed for 1ms 67% of the time**: `onRequestParsed` is async but `_scanRequestFiles` didn't await — BeaconService raced to SHOW then got dismissed by the hard-allow path. Fix: await the callback so its decision lands before queueing
+- **Double-Memora-instance race**: build.sh `osascript quit` only killed the LSDatabase-registered `/Applications` instance; the one launched directly from `build/` was left alone. `pkill -x Memora` was also wrong-case (the actual process name is lowercase `memora`). Fix: build.sh now does `pkill -x memora`
+- **Beacon still flashed 67ms in cache-hit scenarios**: managed-mode callback now uses a Future race + 30ms timeout to avoid synchronous-fast-return-before-SHOW
+- **Lark `y`/`n` text reply completely non-functional**: v0.4 `LarkChannel.pollOnce` only polled reactions, not text replies. Managed mode was effectively unusable. Added `+chat-messages-list --user-id` to pull P2P DM text
+- **Blackboard / Drift / Spark JSON truncated**: Anthropic `max_tokens` was hardcoded to 2048 — not enough for long structured JSON output. Added `maxTokens` parameter; long-running tasks pass 8192 explicitly
+- **`lark-cli` not found from macOS `.app`**: PATH was incomplete + lark-cli shebang `env node` couldn't find node. Fix: absolute path resolution + explicit PATH injection for child processes
+- **Lark `--receive-id` deprecated**: switched to `--user-id` (P2P) / `--chat-id` (group)
+- **Lark Card V2 schema `tag:action` deprecated**: replaced with `div + lark_md` text prompt row
+- **`kDefaultLarkReceiver` hardcoded Leon's open_id**: changed to empty string + empty-receiver guard (previously anyone enabling Lark would default to sending to Leon's Lark — security issue)
+- **Lark channel toggle was no-op**: v0.4 `onChanged` was missing the call to `LarkChannel.setEnabled(v)`
+- **Managed mode: no reply feedback under self-approved card**: user replies `y`/`n` and only got 🆗 reaction, no "Approved/Denied" text. Added `LarkChannel.handleInboundEvent` self-reply
+
+### Technical
+
+- New `lib/src/managed_mode_service.dart` — managed config IPC (`~/.memora/managed-mode.json`)
+- Heavy refactor `lib/src/channels/lark_channel.dart` — path resolution + env injection + lastError + reply polling + reaction ack + self-reply feedback
+- New `lib/src/channels/channel_registry.dart::dispatch(channels:)` + `attachLateChannel()` — selective fan-out + deferred attach
+- `crates/memora-hook/src/main.rs` — reads managed config for dynamic timeout + passes response `reason` through
+- `crates/memora-core/src/hook_installer.rs` — CC `settings.json` `PreToolUse.timeout` 60s → 86400s
+
+### Test
+
+- `flutter test` — 282 passed / 15 skipped (v2-stale tests skipped pending mock-architecture rewrite)
+- `cargo test --workspace` — all pass
+- `flutter analyze` — 0 issues
+
+---
+
 ## [0.6.0] — 2026-05-06
 
 > ✨ Project view token stat upgraded from a single number to "total + 4-class breakdown on hover"; data layer now stores 4 token classes separately. Exported conversations auto-copy the file path to clipboard, and the default filename uses a human-readable timestamp.
