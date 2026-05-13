@@ -1,5 +1,100 @@
 # Changelog
 
+## [0.8.0] — 2026-05-12
+
+> 🔌 **Codex hook integration + one-day-dogfood-driven risk engine overhaul**. A day of focused dogfooding after v0.7.0 Lark Managed Mode shipped exposed a batch of v0.4-era implementation bugs, security design gaps, and UX papercuts. 23 commits spanning full Codex PreToolUse plumbing, rule tightening (audit showed ~1700 wasted LLM calls + security timeout hole), trust-script v2, and LLM perf tuning.
+
+### Added
+
+#### 🆕 Codex PreToolUse hook integration
+
+Memora can now intercept Codex tool calls and share the same approval pipeline as Claude Code (deny-list / hard-allow / Risk Engine / Lark Managed):
+
+- **Schema probe Phase 1**: dump-mode first to capture real Codex hook payload, confirmed field names match CC (`tool_name` is literally `"Bash"` / `"apply_patch"`), enabling near-1:1 reuse of CC handling
+- **Phase 2 normalize**: V4A `apply_patch` custom-format parser — single-file Add → Write equivalent, Update → Edit equivalent, Delete/multi-file → Bash fallback through LLM gray (prevents silent-Delete pass-through)
+- **Response protocol fit**: Codex only honors `permissionDecision:deny` (no allow/ask); timeout/allow empty stdout means pass — fix accordingly
+- **hook_installer adds Codex PreToolUse entry**: timeout 86400s aligned with CC
+
+See `docs/wiki/hooks-expansion-plan.md` Phase 3 design section for details.
+
+#### 🆕 Trust-script mechanism (F11 v1 + v2)
+
+User-managed hard-allow whitelist at `~/.memora/trusted-scripts.json` — bypass LLM + Beacon, hard-allow directly.
+
+- **v1 path mode** (pattern has no space): e.g. `/Users/x/proj/build.sh`, `/Users/x/proj/scripts/*.sh`
+- **v2 command mode** (pattern contains a space triggers it): e.g. `lark-cli im +messages-send --chat-id oc_xxx*`, `curl https://api.internal.example.com/*`, `psql -h prod-db.internal` — glob `*` crosses `/` to match args
+- **Multi-segment evaluation (C-fix)**: chained commands (`cd && git status && lark-cli msgs-send`) are evaluated per segment; the whole chain hard-allows only if **every** segment is safe (matches readonly / git / build-test / trust pattern)
+- **Settings UI**: Risk Engine → Trusted scripts list with add/remove
+- **Cache instant sync**: hook reload-on-call, UI edits take effect immediately
+
+#### 🆕 Lark Managed hook timeout configurable
+
+Default 86400s (24h), configurable in Settings → Notification channels → Lark Managed → "Lark wait timeout" chip row (5min / 30min / 2h / 24h). Upgraded from v0.7.0's 1800s (Phase 1 conservative).
+
+#### 🆕 LLM provider upgrade
+
+- **DeepSeek V4 Flash GA**: default model bumped to `deepseek-v4-flash`, chip UI for one-click switch between v4-flash and v4-pro
+- **DeepSeek V4 reasoning off by default**: RiskEngine calls drop from 5–30s back to 2–3s — local JSON decision doesn't need a reasoning trace
+- **Chip candidate model UI**: Add/Edit dialog shows candidate chips beneath the model TextField
+- **Silent migration**: legacy `deepseek-chat` / `deepseek-reasoner` auto-upgraded to `deepseek-v4-flash`
+
+### Changed
+
+#### 🛡️ Audit-driven rule tightening
+
+Based on a 30-day, 18418-row risk-verdict audit (see `docs/review/historical-audit-2026-05-11.md`), ~1700 LLM calls were wasteful plus a batch of edge-case misclassifications. Each one fixed:
+
+- `git push --force-with-lease` no longer false-positive in deny-list (the recommended collab usage); routed through LLM gray so user explicitly approves once (rewriting history shouldn't silently pass)
+- `pnpm / yarn` whitelist expanded: `build/test/dev/start/lint/typecheck/tsc/format/check/preview/jest/vitest/playwright` etc., with multi-level cd-prefix stripping
+- `$(...)` bail-out relaxed: strip single-quotes + quoted HEREDOCs first before deciding to bail (~500 LLM calls saved)
+- Readonly whitelist expanded: `xargs / awk / sed -n / python3 -m json.tool / PlistBuddy print / od / xxd / who / sar / free / ss / ifconfig` etc.
+- **SSH read-only probe hard-allow**: `ssh [safe-flags] <host> "<readonly inner>"` evaluated as a split — tunnel/forward flags forbidden, inner-must-be-readonly → hard-allow
+- lark-cli read-only sub whitelisted: `chat-messages-list / messages-get / messages-mget / messages-reactions-list / chat-search / docs +fetch/search`
+- deny-list `-m "..."` no longer false-positive on commit-message body: `stripShellLiterals` extended to strip the double-quoted string after `-m`/`--message`
+- Multi-segment `git push` hard-allow miss fixed: `grep && git push origin docs/...` and similar no longer ping Beacon
+
+#### 🛡️ Deny-list security hardening (A-fix)
+
+In non-managed mode, a deny-list hit previously only popped Beacon for user decision. If the user didn't react in time → Codex-path hook timed out with empty stdout = Codex passes → dangerous command (`rm -rf` etc.) ran.
+
+Fix: deny-list hit pops Beacon **and** schedules a 25s grace window. If the user doesn't respond in time → Memora writes deny response → hook outputs deny → Codex blocks. The user can still hit Beacon Allow within 25s to override (human keeps final say).
+
+### Fixed
+
+#### F5/F6/F7 follow-ups
+
+- **F5 hook reconcile**: install now "clears old entries, rewrites" — fields like timeout sync on upgrade (v0.7's PreToolUse timeout 60→86400 didn't reach existing users' settings.json)
+- **F5 marker strict matching**: based on first-token basename exact match — `echo memora-hook-failed` etc. no longer false-classify
+- **F6 Lark multi-card disambiguation**: when multiple active cards exist and the user replies `y/n`, refuse to auto-match — send a separate P2P note pointing to per-card 👍/👎 reactions instead
+- **F7 Beacon SHOW syncs latest risk state**: queued requests that receive a risk update show the latest suggestion at SHOW time, instead of staying stuck on "Analyzing..."
+- **F7 pending cache leak fix**: evict on all 4 terminal paths — no more leak
+- **F1 hook reason source-aware** (carried from v0.7): not hardcoded `"Beacon: user denied"` anymore — filled per Memora / Beacon / Lark / deny-list source
+- **F2 cache-hit Beacon no longer flashes**: Future race + 30ms timeout against the synchronous-fast-return-before-SHOW issue
+- **F3 risk-engine 3-state radio** replaces legacy "Risk Engine + Unattended" two toggles
+- **F4 Lark self-approved card adds reply feedback**: in addition to the 🆗 emoji, posts a `✓ Approved / ✗ Denied` thread reply
+
+#### UX + third-party review fixes
+
+- `pnpm --filter <pkg> build` style workflows no longer route through LLM approval
+- DeepSeek V4 latency previously stuck Beacon on "Analyzing..." — fixed
+- **Open in Ghostty, two issues**: `cd` no longer passed as program name to login; no longer splits all existing windows
+- CLI installer alignment: `memora-hook install` sub-command PreToolUse timeout 60→86400 + reconcile (avoids the 60s-stall surprise when a teammate installs via CLI)
+- Export JSON now strips credentials by default: share/export and cross-machine migration no longer leak API keys
+- `should_skip_project` changed to allowlist: original `.xxx` blanket rule false-positived on dotfile projects
+- README sync-frequency description corrected from "Background sync every 15 seconds" to event-driven + 60s fallback
+
+### Tests
+
+- flutter test: 320 passed / 15 skipped (Lark v2-stale tests pending mock-arch rewrite)
+- cargo test workspace: all pass (hook_installer 9 + Codex normalize 8 + deny_list 80 + trusted_scripts 22 etc.)
+- flutter analyze: 0 issues
+
+### Follow-up
+
+6 tasks deferred: Codex Trust UX prompt copy / hooks version check switched to schema diff / Lark test mock rewrite / app.dart approval-orchestrator extraction / `~/.memora` auto-git Settings toggle / review_tests stale handling.
+
+---
+
 ## [0.7.0] — 2026-05-11
 
 > 🔒 **Lark Managed Mode is live**. Flip the toggle and AI tool-call approvals route through Lark P2P chat: ~90% auto-approved silently by the AI; the remaining ~10% fan out to both Beacon and Lark, first response wins. Walk away from your desk and your AI workflow keeps running — hooks now wait up to 30 minutes (Phase 1 conservative cap, Phase 2 will lift to 24 hours). **39 commits** including a stack of v0.4-era implementation bug fixes.
