@@ -1,5 +1,100 @@
 # 更新日志
 
+## [0.8.0] — 2026-05-12
+
+> 🔌 **Codex 接入 + 一天 dogfood 后的大规模 risk engine 改进**。v0.7.0 飞书托管上线后一天的集中 dogfood 暴露一批 v0.4 实现 bug、安全设计漏洞和 UX 问题。23 commits 跨 Codex PreToolUse 完整链路、规则收紧（audit 报告 ~1700 LLM 调用浪费 + 安全 timeout 漏洞）、信任脚本机制 v2、LLM 性能调优。
+
+### Added
+
+#### 🆕 Codex PreToolUse hook 接入
+
+Memora 现在能拦截 Codex 的工具调用，跟 Claude Code 共享同一套审批路径（deny-list / hard-allow / Risk Engine / 飞书托管）：
+
+- **schema 探测 Phase 1**：先用 dump 模式抓真实 Codex hook payload，确认字段名跟 CC 一致（`tool_name` 直接是 `"Bash"` / `"apply_patch"`），几乎 1:1 复用 CC 处理代码
+- **Phase 2 normalize**：`apply_patch` 自定义 V4A 格式 parser，单文件 Add → 等同 Write、Update → 等同 Edit、Delete/多文件 → Bash fallback 走 LLM 灰色（防 Delete 静默放过）
+- **响应协议适配**：Codex 只接 `permissionDecision:deny`（不接 allow/ask），timeout/allow 空 stdout 等同放过
+- **hook_installer 加 Codex PreToolUse entry**：timeout 86400s 跟 CC 对齐
+
+详见 `docs/wiki/hooks-expansion-plan.md` Phase 3 详细设计章节。
+
+#### 🆕 信任脚本机制（F11 v1 + v2）
+
+用户自管 hard-allow 白名单 `~/.memora/trusted-scripts.json`，跳过 LLM + Beacon 直接放过。
+
+- **v1 路径模式**（pattern 不含空格）：例 `/Users/x/proj/build.sh`、`/Users/x/proj/scripts/*.sh`
+- **v2 命令模式**（pattern 含空格触发）：例 `lark-cli im +messages-send --chat-id oc_xxx*`、`curl https://api.internal.example.com/*`、`psql -h prod-db.internal`，支持 glob `*` 跨 `/` 匹配 args
+- **多段判定（C 修法）**：长链命令（`cd && git status && lark-cli msgs-send`）每段独立评估，所有段都安全（命中 readonly / git / build-test / trust 任一）才整条 hard-allow
+- **Settings UI**：风险引擎 → 已信任的脚本，列表 + 添加 + 删除
+- **cache 即时同步**：每次 hook 来重新 load 文件，UI 改完立即生效
+
+#### 🆕 飞书托管 hook 超时可配
+
+默认 86400s (24 小时)，可在 Settings → 通知渠道 → 飞书托管 → "飞书等待超时" chip 行选 5min / 30min / 2h / 24h。从 v0.7.0 的 1800s（Phase 1 保守值）升级。
+
+#### 🆕 LLM provider 升级
+
+- **DeepSeek V4 Flash 上线**：default model 升 `deepseek-v4-flash`，加 chip UI 让用户在 v4-flash / v4-pro 之间一键切换
+- **DeepSeek V4 默认关 reasoning**：RiskEngine 调用从 5-30s 降回 2-3s，本地审批 JSON 决策不需要 reasoning trace
+- **chip 候选 model UI**：Add/Edit dialog 在 model TextField 下方显示候选 chip
+- **静默 migration**：旧 `deepseek-chat` / `deepseek-reasoner` 自动升级到 `deepseek-v4-flash`
+
+### Changed
+
+#### 🛡️ Audit 后规则收紧
+
+基于 30 天 18418 条 risk-verdict 审计（详见 `docs/review/historical-audit-2026-05-11.md`），发现约 1700 条 LLM 调用浪费 + 一批边界 case 漏判，逐条修：
+
+- `git push --force-with-lease` 不再被误伤 deny-list（协作场景推荐用法），改走 LLM 灰色让用户明确批一次（rewrite history 不该静默放过）
+- `pnpm / yarn` 白名单扩：补 `build/test/dev/start/lint/typecheck/tsc/format/check/preview/jest/vitest/playwright` 等，cd 前缀剥离支持多层链
+- `$(...)` bail-out 放宽：先剥单引号 + quoted HEREDOC 后再判 bail（约 500 条 LLM 调用省掉）
+- readonly 白名单扩：补 `xargs / awk / sed -n / python3 -m json.tool / PlistBuddy print / od / xxd / who / sar / free / ss / ifconfig` 等
+- **SSH 只读探活 hard-allow**：`ssh [safe-flags] <host> "<readonly inner>"` 拆开判定，禁止隧道/转发 flag，inner 全 readonly → hard-allow
+- lark-cli 只读 sub 加白名单：`chat-messages-list / messages-get / messages-mget / messages-reactions-list / chat-search / docs +fetch/search`
+- deny-list `-m "..."` 不再误命中 commit message body：扩 `stripShellLiterals` 剥 `-m`/`--message` 后的双引号字符串
+- 多段 git push hard-allow 漏判修：`grep && git push origin docs/...` 这类不再弹 Beacon
+
+#### 🛡️ Deny-list 安全门槛硬化（A 修法）
+
+非托管模式下 deny-list 命中之前只是弹 Beacon 让用户决定，用户超时未点 → Codex 路径 hook timeout 空 stdout = Codex 放过 → 危险命令（rm -rf 等）能跑。
+
+修法：deny-list 命中时弹 Beacon **+** schedule 25s grace window，过后用户没响应 → Memora 写 deny response → hook 立即输出 deny → Codex 拦。用户在 25s 内点 Beacon Allow 仍可主动覆盖（保留人工 final say）。
+
+### Fixed
+
+#### F5/F6/F7 一批 follow-up
+
+- **F5 hook reconcile**：install 改"清除老条目重写"，timeout 等字段升级会自动同步（v0.7 把 PreToolUse timeout 60→86400 时老用户 settings.json 不更新的根因）
+- **F5 marker 严格判定**：基于命令首 token basename 严格匹配，防 `echo memora-hook-failed` 类误判
+- **F6 飞书多卡片歧义保护**：多张 active 卡片时用户回 `y/n`，refuse 擅自匹配，发独立 P2P 提示"请用 👍/👎 reaction 到具体卡片"
+- **F7 Beacon SHOW 同步最新 risk state**：队列中的 request 收到 risk update 后等 SHOW 时显示最新建议，不再卡"AI 分析中"
+- **F7 pending cache 泄漏修**：4 个 terminal 路径全部 evict 不再泄漏
+- **F1 hook reason 按场景区分**：不再硬编码 `"Beacon: user denied"`，按 Memora / Beacon / 飞书 / deny-list 等填具体原因
+- **F2 缓存命中 Beacon 不闪过**：Future race + 30ms timeout 防同步早返回 1ms 闪
+- **F3 风险评估 radio 三态**：替代旧"风险引擎 + 省心模式"两 toggle
+- **F4 飞书自己响应卡片下加 reply 反馈**：除了 🆗 表情还显示"✓ 已批准 / ✗ 已拒绝" thread reply
+
+#### UX + 第三方 review 修复
+
+- `pnpm --filter <pkg> build` 类工作流不再走 LLM 等审批
+- DeepSeek V4 慢导致 Beacon 卡"分析中"修复
+- **Open in Ghostty 两个问题**：cd 不再被当 program 名传给 login；不再 split 所有已有窗口
+- CLI installer 同步：`memora-hook install` 子命令的 PreToolUse timeout 60→86400 + reconcile（团队用 CLI 装会卡 60s 的隐患修复）
+- export JSON 默认剔除 credentials：分享导出 / 跨机迁移不再泄 API Key
+- `should_skip_project` 改白名单：原一刀切 `.xxx` 会误伤 dotfiles 项目
+- README 同步频率描述事实化：从 "Background sync every 15 seconds" 改成事件驱动 + 60s 兜底
+
+### Tests
+
+- flutter test: 320 passed / 15 skipped（Lark v2 stale 测试待 mock 架构重写）
+- cargo test workspace: 全过（hook_installer 9 + Codex normalize 8 + deny_list 80 + trusted_scripts 22 等）
+- flutter analyze: 0 issue
+
+### Follow-up
+
+留 6 个 task 待后续：Codex Trust UX 提示文案 / hooks 版本检测改 schema 对比 / Lark 测试 mock 重写 / app.dart 拆审批 orchestrator / ~/.memora 自动 git Settings toggle / review_tests stale 处理。
+
+---
+
 ## [0.7.0] — 2026-05-11
 
 > 🔒 **飞书托管模式上线**。开关打开后，AI 工具的工具调用审批走飞书私信：90% 由 AI 自动批静默放过，剩下 10% 真需要决策时双通道同时弹（Beacon + 飞书私信），任一通道响应即放行。出差 / 离开电脑也能完整跑 AI 工作流，hook 等响应可长达 30 分钟（Phase 1 保守值，Phase 2 会拉到 24 小时）。**39 commits** 含一大批 v0.4 留下的实现 bug 修复。
