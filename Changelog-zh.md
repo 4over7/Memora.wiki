@@ -1,5 +1,106 @@
 # 更新日志
 
+
+## [0.9.0] — 2026-05-21
+
+> **两大新功能 + 9 天 dogfood 大量收敛**。覆盖 v0.8.0 → v0.9.0 期间 444 个 commit。
+> 新功能：**Project Grouping**（解决 monorepo 子目录 + 平行副本散落）+ **Dashboard 与分享卡片**（看见自己 AI Coding 状态 + 一键生成游戏存档式分享图传播）。
+> 收敛：用户反馈机制（Phase A-E）+ Risk Engine shell-aware lexer 重写 + 11 类 false positive 修复 + Codex round-3~8 review 修法。
+
+---
+
+### 🆕 Project Grouping — canonical project + membership 两层模型
+
+解决两类典型场景：MerchantAI monorepo 8+ 子目录被散到 N 个项目；LingoBuddy 4 平行实验副本（clone 自同 origin）也散开。session 数据零搬迁，合并完全可逆。详见 `docs/wiki/project-grouping-design.md`。
+
+- **数据模型**：新加 `project_groups`（用户面向的"项目"）+ `project_membership`（cwd → group 一对一 + sub_label）+ `project_suggestions`（合并建议）三张表。原 `projects` 表保持不动作为 cwd 级 membership，sessions/commits 的 FK 引用零改动
+- **migration v4**：每个现有 project 自动建同 id 的 auto group + membership，每次启动跑"愈合"逻辑补建漏掉的
+- **Sidebar 右键菜单**：改名 / 合并到... / 拆分 / 设置子标签。合并 dialog 列出现有 group + "+ 创建新项目"选项
+- **多 member group 详情聚合**：sessions / commits / 黑板 LLM context / 项目文件树状都按所有 member 聚合（之前单 cwd）。每行 session 显示来源 chip（sub_label 或项目名）
+- **SuggestionEngine 自动推荐**：每次 sync 扫所有 cwd 的 `.git/config` 读 `remote.origin.url`（ssh/https/.git 后缀归一化），按 remote 分组生成 pending suggestion。规则 2: 同 root 同 remote (monorepo) / 规则 3: 不同 root 同 remote (clone 副本)。Banner UI 在 sidebar 顶部，三按钮：合并 / 详情 / 忽略。详情 dialog 底部 [关闭] [忽略] [合并] 闭环决策。不联网，纯本地 `.git/config`
+
+### 🆕 Dashboard 总览面板 + 分享卡片
+
+主 nav 左侧加 📊 Dashboard 入口（在 Agent 上方），点击进入 AI Coding 全景。设计文档：`docs/wiki/dashboard-design.md`。
+
+- **5 个核心数字**：项目 / 对话 / 消息 / 提交 / Tokens（API 计费总量含 cache_read）。Tokens 卡 tooltip 显示工作量 token 对照
+- **🔥 Streak**：连续 AI Coding 天数 + 历史最长。算法：每天有 session 或 commit +1，中断重置
+- **时间序列柱图**：按当前 metric 单柱显示（4 个 metric 各自配色）
+- **AI 工具分布**：CC / Codex / OpenCode / Antigravity stacked bar + 占比。按 message 数公平（非 session 数）
+- **24h × 7day 活跃热力图**：反映工作节奏
+- **Top 5 项目排行**：本地按当前 metric 重排序，详情行 4 维「N 对话 · M 消息 · X 提交 · Y tokens」全列
+- **动作统计**：11 种 event_type（archive/star/continue/merge/split/rename/...）累计 + 近 7 天。`usage_events` 表为基础设施
+- **全局 metric 切换 chip**：对话 / 消息 / 提交 / Token 一键切，热力图 / Top / 工具分布 / 柱图全部同步重新渲染。零重新加载（后端一次拉齐 4 维数据）
+- **时间窗切换**：7d / 30d / 90d / All
+
+**分享卡片**：Dashboard 右上 [Share] 按钮 → 弹左右分栏 dialog
+- 左侧 8 个 section checkbox（核心数字 / Streak / 时间序列 / 工具分布 / 热力图 / 项目排行 / 动作统计 / 自定义文字）+ 5 个 Core sub-toggle（项目/对话/消息/提交/Tokens 独立勾选）+ 自定义文字 100 字限
+- 右侧 800px 实时预览
+- 强制项目匿名（dashboard 显示真名，分享时 A/B/C/D/E）
+- 始终包含品牌 footer：Memora 忆码 logo + GitHub QR (`github.com/4over7/Memora`) + tagline「给 AI 编程加上存档点 / Checkpoint your AI coding」
+- `RepaintBoundary.toImage(pixelRatio: 3.0)` 高清 PNG，`FilePicker.saveFile` 用户自选保存位置
+- 全套 i18n 跟随 `S.locale`（中英）
+
+### 🆕 用户反馈机制（治本 over 治标）
+
+替代开发者每条 false positive 手 patch 的不可持续模式。Phase A-E 全实现。详见 `docs/wiki/user-feedback-loop-design.md`。
+
+- **Beacon Allow forever / Deny forever 按钮**：弹窗多一行决策按钮 + 写 FeedbackStore
+- **LLM-assisted PatternExtractor**：把命令样本 + Memora 判定 + 用户选择给 LLM，生成 trust pattern / deny rule 候选
+- **RulesStore 统一数据层**：`~/.memora/rules.json` schema 含来源标记（builtin / user / feedback），启动 migration 老 `trusted-scripts.json`
+- **Agent tab UI**（主 nav 入口）：pending feedback 列表 + 可编辑 pattern + [LLM 优化] 按钮 + [Confirm 写入 rules]；已生效规则列表 + 删除。**LLM 永远是 advisor，用户是 decider**（关键产品决策）
+- 安全红线：内置 deny-list（`rm -rf` / `push --force` 等）永不能被用户反馈覆盖
+
+### 🆕 Risk Engine 大量收敛（自 v0.8.0 起）
+
+- **Shell-aware lexer**：从字符串扫描换成 AST，正确处理 quote / heredoc / 命令替换 / subshell / 重定向。修一批字面词 false positive
+- **hard_allow.dart 单独抽出**：59 个单测覆盖 readonly 命令、git read/write、build/test、lark-cli read、SSH 只读探活、cmd substitution、Edit/Write 路径等
+- **ApprovalOrchestrator 抽出**：从 UI state 解耦，独立单测
+- **F11 v2 信任脚本命令模式**：pattern 含空格时走完整命令含 args glob 匹配。`~` 路径展开
+- **C 修法多段命令**：长链命令每段独立评估，所有段都安全才 hard-allow
+- **A 修法 deny-list grace timer**：deny-list 命中加 25s grace deny 显式写 response，防 hook timeout 静默放过（之前 timeout = 空 stdout = 放过，对 `rm -rf` 是漏洞）。也移除自动拒兜底改用 audit event
+- **#23 SSH 远程 sudo+readonly+非 secret 路径 hard-allow**（B 方案治本）
+- **#27 _stripShellRedirect 剥 subshell 括号** / **#28 lark-cli pipeline trust 多行 split + 安全 $(...) 剥**
+- **#26 `/tmp` Write hard-allow** + **macOS TMPDIR `/var/folders` hard-allow**
+- Codex round-3~8 review 多轮修：user deny glob anchor 到 cmd boundary / shell wrapper path 剥（含绝对路径 `/bin/bash`）/ bash `-c` 边界 / heredoc unquoted body 含 `$()` 标 unsafe / multi heredoc 保守 bail / npm/cargo publish 加命令头限定防字面词 FP
+- **SQL deny rule** 加 SQL 客户端 context 限定 + **#17 grace deny 补 audit event**
+- **trust pattern UI 校验放宽**：`~/` 开头、空格命令模式都支持
+- **#19 isTrusted 识别 bash/sh/zsh wrapper 调用**
+
+### Fixed
+
+- **FTS5 search 连字符 keyword 报错**：搜 `sing-box-for-apple` 0 结果，根因 FTS5 把 `-` 当 NOT/column 操作符。phrase 包装每个 token 修
+- **multi-member sessions 排序按 endedAt**：之前按 startedAt 让长 session（CC 早起开当晚仍在续）排到中间。跟 Rust SQL `ORDER BY COALESCE(ended_at, started_at) DESC` + UI 显示对齐
+- **工具分布百分比 1491% bug**：`clamp(1, 1 << 30)` 把 total 上限截到 1.07B，16B tokens 除错。批量 `1 << 30` → `1 << 62`
+- **分享卡片导出 ENTITLEMENT_REQUIRED_WRITE**：build.sh codesign 没传 `--entitlements`，加 `--entitlements macos/Runner/Release.entitlements` + plist 加 `user-selected.read-write`
+- **Streak badge 居中** + **柱图渲染 width=0 修复**（Column crossAxis=start 不 stretch，显式 SizedBox(width) + CustomPaint(size)）
+- **Beacon Allow forever security 反转 bug (Codex round-1 critical)**：`denyForever` 被 hook 当成 allow 放过，但 audit log 写 "deny"。normalize action 修
+- **rules.json 写盘原子化**：之前崩溃后 trust list 静默丢失
+- **`commandSample` redact**：feedback.jsonl + 发给 LLM 前过滤 secret（API key/token）
+- **events.jsonl 补 feedbackLabel** + **setCachedForTesting 走 RulesStore** + **replaceTrustPatterns dedupe by id**
+- **GitHub URL 修正**：之前编造的 `eastworld-ltd/memora` 改成真实 `4over7/Memora`
+
+### Changed
+
+- 项目维度 token 显示从 `input + cache_creation + output`（工作量）切到 `+ cache_read`（API 计费总量），跟 Dashboard 一致
+- Sidebar 项目列表从 cwd basename 维度切到 canonical group 维度
+- AI 工具分布从按 session 数算改成按 message 数（公平：5 message 与 500 message 的 session 不再等量）
+
+### Internal
+
+- Rust：`crates/memora-core/src/{db.rs,suggestion.rs}` 加 4 张表（project_groups / project_membership / project_suggestions / usage_events）+ 7 个 dashboard 聚合 SQL + streak 算法。`crates/memora-ingest` shell parser AST
+- Dart：app.dart inline 加 dashboard / share card / project grouping 全套 widget（~2000 行）；l10n.dart i18n keys 翻倍
+- 测试：cargo test 全过；flutter test **617 通过**（自 v0.8.0 加了几十个 dashboard / grouping / shell lexer 单测）
+- 依赖新增：`qr_flutter ^4.1.0` + `path_provider ^2.1.4`（分享卡片 QR + 保存路径）
+- frb codegen 多轮重跑同步
+
+### Known limitations
+
+- **dashboard 历史空白**：`usage_events` 表是 v0.9.0 才加的埋点，前 30 天图大部分是空（从今往后才有数据）
+- **没 git remote 的本地 repo**（`git init` 未 push）SuggestionEngine 命中不了，走右键手动合并
+- **跨机器同步未支持**
+- Continue 向导多 member group 仍按 primaryProject 单 cwd 拉 branches（语义不清，留 follow-up）
+
 ## [0.8.0] — 2026-05-12
 
 > 🔌 **Codex 接入 + 一天 dogfood 后的大规模 risk engine 改进**。v0.7.0 飞书托管上线后一天的集中 dogfood 暴露一批 v0.4 实现 bug、安全设计漏洞和 UX 问题。23 commits 跨 Codex PreToolUse 完整链路、规则收紧（audit 报告 ~1700 LLM 调用浪费 + 安全 timeout 漏洞）、信任脚本机制 v2、LLM 性能调优。

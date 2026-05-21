@@ -1,5 +1,100 @@
 # Changelog
 
+
+## [0.9.0] — 2026-05-21
+
+> 📊 **Two major features + 9 days of dogfood-driven hardening**. Covers 444 commits since v0.8.0.
+> New: **Project Grouping** (solves monorepo subdirs + parallel-clone scatter) + **Dashboard & Share Card** (see your AI Coding at a glance + one-click game-save-style share image for promotion).
+> Hardening: User Feedback Loop (Phase A-E) + Risk Engine shell-aware lexer rewrite + 11 classes of false-positive fixes + Codex review rounds 3-8.
+
+---
+
+### 🆕 Project Grouping — canonical project + membership two-layer model
+
+Solves two real scenarios:
+- **MerchantAI monorepo** — 8+ subdirs were scattered across N independent projects
+- **LingoBuddy 4 parallel experimental clones** (from the same origin) were also split
+
+Session data has zero migration cost; merging is fully reversible.
+
+- **Data model**: new `project_groups` + `project_membership` + `project_suggestions` tables. The original `projects` table is preserved as cwd-level membership — sessions/commits FK references are untouched
+- **Sidebar right-click menu**: Rename / Merge into… / Split out / Set sub-label. Merge dialog lists existing groups + "+ Create new project"
+- **Multi-member detail aggregation**: sessions / commits / Blackboard LLM context / file tree all aggregate across all members (previously single cwd). Each session row shows a source chip (sub_label or project name)
+- **SuggestionEngine auto-recommend**: on every sync, scan each cwd's `.git/config` for `remote.origin.url` (ssh/https/.git-suffix normalized), group by remote and emit pending suggestions. Rule 2: same root + same remote (monorepo) / Rule 3: different roots + same remote (clone copies). Banner UI in sidebar top, three buttons: Merge / Details / Dismiss
+
+### 🆕 Dashboard panel + Share Card
+
+📊 Dashboard entry added to the left nav (above Agent). One-click AI Coding panorama.
+
+- **5 core stat cards**: Projects / Dialogues / Messages / Commits / Tokens (API-billed total, includes cache_read)
+- **🔥 Streak**: consecutive AI Coding days + longest streak. Algorithm: any day with a session or commit counts; a gap resets
+- **Time-series bar chart** / **AI tool distribution** / **24h × 7day activity heatmap** / **Top 5 project ranking** / **Action stats** (11 event types)
+- **Global metric switch chip**: Dialogues / Messages / Commits / Tokens — all components rerender in sync. Zero reload (backend pre-aggregates 4 dimensions)
+- **Time window switch**: 7d / 30d / 90d / All
+
+**Share Card**: top-right [Share] button → split-pane dialog
+- Left: 8 section checkboxes (Core / Streak / Trend / Tools / Heatmap / Top projects / Actions / Custom text) + 5 Core sub-toggles (Projects/Dialogues/Messages/Commits/Tokens independently selectable) + custom text 100-char limit
+- Right: 800px live preview
+- **Project names are forcefully anonymized** (dashboard shows real names; share image always A/B/C/D/E)
+- Always includes branded footer: Memora 忆码 logo + GitHub QR (`github.com/4over7/Memora`) + tagline "Checkpoint your AI coding"
+- `RepaintBoundary.toImage(pixelRatio: 3.0)` for hi-DPI PNG, `FilePicker.saveFile` lets users choose location
+- Full i18n via `S.locale` (Chinese / English)
+
+### 🆕 User Feedback Loop (root cause over patches)
+
+Replaces the unsustainable "developer manually patches every false positive" model. Phases A-E all shipped.
+
+- **Beacon Allow forever / Deny forever buttons**: extra decision row + writes to FeedbackStore
+- **LLM-assisted PatternExtractor**: feeds command sample + Memora verdict + user choice to LLM, generates trust pattern / deny rule candidates
+- **RulesStore unified data layer**: `~/.memora/rules.json` schema with source tags (builtin / user / feedback); startup migrates legacy `trusted-scripts.json`
+- **Agent tab UI** (main nav entry): pending feedback list + editable pattern + [LLM optimize] button + [Confirm → write rules]; effective rules list + delete. **LLM is always advisor, user is decider** (key product decision)
+- Safety red line: built-in deny-list (`rm -rf` / `push --force` etc.) can never be overridden by user feedback
+
+### 🆕 Risk Engine major tightening (since v0.8.0)
+
+- **Shell-aware lexer**: switched from string scanning to AST, correctly handles quotes / heredoc / command substitution / subshells / redirects. Fixes a batch of literal-keyword false positives
+- **hard_allow.dart** extracted as standalone module + 59 unit tests
+- **A-fix deny-list grace timer**: explicit deny response on hit + 25s grace window, prevents hook-timeout silent pass-through (previously was a security hole for `rm -rf`)
+- **F11 v2 trust-script command mode**: patterns with spaces match full command with args via glob; `~` path expansion supported
+- **C-fix multi-segment commands**: all segments must be safe before hard-allow
+- **#23 SSH remote sudo+readonly+non-secret path hard-allow** / **#27 _stripShellRedirect strips subshell parens** / **#28 lark-cli pipeline trust**
+- **#26 `/tmp` Write hard-allow** + macOS TMPDIR `/var/folders`
+- Codex review rounds 3-8: user-deny glob anchored to cmd boundary / shell wrapper path stripped (incl. absolute `/bin/bash`) / bash `-c` boundary / heredoc unquoted body containing `$()` marked unsafe / npm/cargo publish FP
+
+### Fixed
+
+- **FTS5 search hyphenated-keyword error** (searching `sing-box-for-apple` returned 0; FTS5 treated `-` as NOT/column operator) — fixed by phrase-wrapping every token
+- **Multi-member sessions sort by endedAt** (long sessions started early but still active by night were being sorted to middle); now matches Rust SQL `ORDER BY COALESCE(ended_at, started_at) DESC`
+- **Tool distribution percentage 1491% bug**: `clamp(1, 1 << 30)` capped total at 1.07B but 16B tokens divided by wrong denominator → batch `1 << 30` → `1 << 62`
+- **Share card export ENTITLEMENT_REQUIRED_WRITE**: build.sh codesign was missing `--entitlements`; added `--entitlements macos/Runner/Release.entitlements` + plist `user-selected.read-write`
+- **Streak badge centered** + **bar chart width=0 fix** (Column crossAxis=start doesn't stretch children; explicit SizedBox(width) + CustomPaint(size))
+- **Beacon Allow forever security inversion bug (Codex round-1 critical)**: `denyForever` was being treated as allow at hook level but audit log wrote "deny" — normalize action fix
+- **rules.json write is now atomic** (previously trust list could silently disappear after crash)
+- **`commandSample` redaction**: filters secrets (API keys / tokens) before writing to feedback.jsonl + sending to LLM
+- **events.jsonl now carries feedbackLabel** + **setCachedForTesting goes through RulesStore** + **replaceTrustPatterns dedupes by id**
+- **GitHub URL corrected**: fabricated `eastworld-ltd/memora` → real `4over7/Memora`
+
+### Changed
+
+- Project-level token display switched from `input + cache_creation + output` (work effort) to `+ cache_read` (API billed total) to match Dashboard
+- Sidebar project list dimension switched from cwd basename to canonical group
+- AI tool distribution now weighs by message count (was session count) — fair: a 5-message session vs a 500-message one is no longer treated as equivalent
+
+### Internal
+
+- Rust: 4 new tables + 7 dashboard aggregation SQLs + streak algorithm + shell parser AST in `memora-ingest`
+- Dart: ~2000 lines of new inline UI (dashboard / share card / project grouping)
+- Tests: cargo test all green; flutter test **617 passing** (dozens of new dashboard / grouping / shell lexer tests since v0.8.0)
+- New deps: `qr_flutter ^4.1.0` + `path_provider ^2.1.4` (share card QR + save dialog)
+- frb codegen re-run multiple times
+
+### Known limitations
+
+- **Dashboard history is sparse**: `usage_events` table only added in v0.9.0; pre-v0.9.0 days will show as zero (starts accumulating from now)
+- **Local repos without git remote** (`git init` but never pushed) won't be auto-suggested by SuggestionEngine — use the right-click manual merge
+- **Cross-machine sync not supported**
+- Continue wizard for multi-member groups still uses single-cwd branches (semantics unclear; deferred follow-up)
+
 ## [0.8.0] — 2026-05-12
 
 > 🔌 **Codex hook integration + one-day-dogfood-driven risk engine overhaul**. A day of focused dogfooding after v0.7.0 Lark Managed Mode shipped exposed a batch of v0.4-era implementation bugs, security design gaps, and UX papercuts. 23 commits spanning full Codex PreToolUse plumbing, rule tightening (audit showed ~1700 wasted LLM calls + security timeout hole), trust-script v2, and LLM perf tuning.
