@@ -1,6 +1,62 @@
 # Changelog
 
 
+## [1.0.2] — 2026-06-11
+
+> Dashboard model distribution follows the global metric + unified token basis + model distribution added to the share card; **fixes a Cursor message-duplication data bug** (same root cause as v1.0.1's Codex, affects Cursor users).
+
+- 🔥 **Cursor message duplication fix**: Cursor used a random UUID as the message id; re-ingesting on source update (`lastUpdatedAt`) kept inserting duplicates. Changed to a deterministic `cursor-<composer>-<bubble_id>`; upgrading auto-cleans and fully rebuilds.
+- 🆕 Model distribution now follows the top metric switcher (dialogues / messages / tokens); the share card gained the model-distribution panel too.
+- 🆕 Model-distribution tokens unified to **billed, prorated per model** (consistent with the core numbers / tool distribution), annotated with "without cache X" (actual output) — reveals which models have heavy cache re-reads.
+
+---
+
+## [1.0.1] — 2026-06-11
+
+> **Fixes a serious Codex message-duplication data bug** (~5x inflation measured) — every Codex user's session / message / token stats were affected; upgrading auto-cleans and backfills.
+
+- 🔥 Codex used a random UUID as the message id with incremental ingest; every growth of an active session re-ingested and piled up duplicates (28507 vs the true 4862). Changed to a deterministic `codex-<session>-<seq>`; upgrading auto-cleans + rebuilds FTS + backfills per-message tokens.
+- 🆕 Model distribution follows the global metric switcher (dialogues / messages / commits / tokens).
+
+---
+
+## [1.0.0] — 2026-06-11
+
+> **First 1.0 milestone**: Beacon Approval Center + unified wait timeout as a global setting + a round of deep approval-security hardening.
+
+- 🆕 **Beacon Approval Center**: approvals upgraded from a "transient single card" to a "persistent queue + history + search + orphan cleanup". Missed cards can still be handled; requests whose source session has exited are auto-flagged and cleaned.
+- 🆕 **Unified wait timeout**: removed Beacon's hardcoded 30s; it now shares the global "wait timeout" with Lark managed mode (5min / 30min / 2h / 24h, default 30min).
+- 🔒 **Security hardening**: cross-review B1-B7 + 6 independent Codex review rounds, plugging ~48 hard-allow bypasses / edge variants + IPC data loss + Rust data-integrity defects.
+
+---
+
+## [0.9.4] — 2026-06-09
+
+> **Major auto-save data-protection fix** (a bug that silently failed for 2 months) + multiple Beacon / Risk / Dashboard / project-grouping fixes.
+
+- 🔥 Three-layer auto-save fix: orphan-lock self-healing + mutex-serialized git section + tightened gitignore (local cleanup 25G→2.7G, .git 6.2G→743M).
+- 🐛 Beacon commit count capped at 999 fix / Risk `.env` false positive / Dashboard per-day split across days / project-grouping display_path.
+
+---
+
+## [0.9.3] — 2026-05-24
+
+> **Four Dashboard enhancements** (inspired by Claude / Codex monitoring tools) + **Codex model-parsing fix**.
+
+---
+
+## [0.9.2] — 2026-05-22
+
+> **Patch release**: 3 UI bug fixes after v0.9.1 dogfooding.
+
+---
+
+## [0.9.1] — 2026-05-22
+
+> **Maintenance release**: dual-arch packaging infrastructure (aarch64 + x86_64, fixes Intel users downloading the wrong build) + root-cause fixes for 3 classes of data issues + session-detail copy fix + industry-standard version management. No new features, but a major release-infrastructure overhaul.
+
+---
+
 ## [0.9.0] — 2026-05-21
 
 > 📊 **Two major features + 9 days of dogfood-driven hardening**. Covers 444 commits since v0.8.0.
