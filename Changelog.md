@@ -1,6 +1,18 @@
 # Changelog
 
 
+## [1.1.0] — 2026-06-12
+
+> **New design language "Amber in Obsidian" + Light mode.** Reworked from the placeholder purple into an "archival amber × obsidian" time-machine UI; the home screen is rebuilt as a "stable stream" timeline; adds a light / dark dual mode that follows the macOS system appearance.
+
+- 🎨 **New design language**: primary archival amber `#D6A24A` (sealed time = the only "light") + layered obsidian neutrals + warm-white text; SF Pro + SF Mono; hairlines + amber glow (restrained shadows). Established a semantic token system.
+- 🌓 **Light / Dark dual mode**: new "warm paper" light mode, follows the macOS system appearance automatically.
+- 🗂️ **Information architecture rework**: Approval Center promoted to top-level nav (was buried 4 levels deep); sidebar split into "Global / Projects".
+- 📜 **Stable stream timeline** (home rebuild): sessions anchored by start time, grouped by day (never reorder); recording / duration / parallel tags; commits nested under their conversation (Context-Linked); session detail drops the split view; floating "back to top".
+- 🧠 **Blackboard slim header**: "Project now" slimmed to a collapsible bar, showing "unlanded ideas" by default.
+
+---
+
 ## [1.0.2] — 2026-06-11
 
 > Dashboard model distribution follows the global metric + unified token basis + model distribution added to the share card; **fixes a Cursor message-duplication data bug** (same root cause as v1.0.1's Codex, affects Cursor users).
