@@ -1,6 +1,17 @@
 # Changelog
 
 
+## [1.1.1] — 2026-06-13
+
+> Fixes and polish after the v1.1.0 design release.
+
+- ✨ **Manual theme mode**: Settings → General → Theme — choose System / Light / Dark, remembered across launches.
+- 🗂️ **Ephemeral sessions unified**: one-off review / worktree conversations no longer pile up as empty placeholder projects; they're collected into a single "Ephemeral" project so the list stays clean. Also fixes an occasional "path overlap" false warning on merge suggestions.
+- 🔒 **Auto-update hardening**: verifies the official release identity (signature + notarization) before installing.
+- 🐛 **Merge routing fixes**: after merging sub-projects, "continue" / "branch" / "open commit" now use the correct member repo; plus path escaping.
+
+---
+
 ## [1.1.0] — 2026-06-12
 
 > **New design language "Amber in Obsidian" + Light mode.** Reworked from the placeholder purple into an "archival amber × obsidian" time-machine UI; the home screen is rebuilt as a "stable stream" timeline; adds a light / dark dual mode that follows the macOS system appearance.
