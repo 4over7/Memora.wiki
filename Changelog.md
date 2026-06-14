@@ -1,6 +1,16 @@
 # Changelog
 
 
+## [1.1.2] — 2026-06-14
+
+> Lark API usage optimization + auto-update security / robustness hardening.
+
+- 🔒 **Lark managed-mode API usage cut sharply**: approval polling now backs off by card age + auto-cleans stale cards, so long-pending cards no longer keep burning the Lark API quota.
+- 🔒 **Auto-update hardening**: verifies official release identity + blocks version-replay downgrade before installing; download timeout + size cap; install failures are now visible and recoverable.
+- 🐛 Better handling / feedback for "no matching package for this arch / stalled download / interrupted install".
+
+---
+
 ## [1.1.1] — 2026-06-13
 
 > Fixes and polish after the v1.1.0 design release.
