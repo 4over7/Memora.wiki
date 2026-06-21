@@ -1,6 +1,19 @@
 # Changelog
 
 
+## [1.1.3] — 2026-06-22
+
+> Data-protection repo slimming: `~/.memora/.git` shrunk from 10GB+ to 12MB per machine.
+
+- 🐛 **`~/.memora/.git` runaway-bloat fixed**: the self-managed git snapshot repo used to do a full `git add -A` every minute, never gc, and only excluded the database — so raw conversation copies (~2GB), the event stream, and logs were re-snapshotted forever, pushing `.git` past 10GB (~+400MB/day).
+  - Commit cadence cut from every minute to hourly; `git gc` runs after each commit.
+  - `.gitignore` now excludes `raw/`, all `*.log`, and backup dirs; existing repos auto-converge on the next sync.
+  - Bundled one-shot slimming script; core data (events, session summaries, rules, feedback) stays protected and the working database is untouched.
+
+> ⚠️ This release is **Apple Silicon (arm64) only**; the Intel (x86_64) build is temporarily unavailable and will follow.
+
+---
+
 ## [1.1.2] — 2026-06-14
 
 > Lark API usage optimization + auto-update security / robustness hardening.
