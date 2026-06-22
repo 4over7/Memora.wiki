@@ -1,6 +1,16 @@
 # Changelog
 
 
+## [1.1.4] — 2026-06-22
+
+> Follow-up hardening for the v1.1.3 data-protection slimming.
+
+- 🐛 **Slimmer data-protection snapshot**: `.gitignore` now also excludes regenerable dev samples / eval data (tool-use-samples / risk-annotated-bash / deepseek-eval-results) and beacon runtime cache; existing repos auto-converge on the next sync. Core data (events, session summaries, feedback, rules) stays protected.
+- 🐛 **Clock-rollback robustness**: a backward system-clock jump no longer wrongly stalls auto-save.
+- 🛠 Rebuild/slimming script hardened (running-app detection, Ctrl-C rollback, backup collision guard); fixed an occasional x86_64 packaging `pub.dev` socket error.
+
+---
+
 ## [1.1.3] — 2026-06-22
 
 > Data-protection repo slimming: `~/.memora/.git` shrunk from 10GB+ to 12MB per machine.
