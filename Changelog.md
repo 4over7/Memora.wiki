@@ -10,7 +10,7 @@
   - `.gitignore` now excludes `raw/`, all `*.log`, and backup dirs; existing repos auto-converge on the next sync.
   - Bundled one-shot slimming script; core data (events, session summaries, rules, feedback) stays protected and the working database is untouched.
 
-> ⚠️ This release is **Apple Silicon (arm64) only**; the Intel (x86_64) build is temporarily unavailable and will follow.
+> 📦 Available for both Apple Silicon (aarch64) and Intel (x86_64).
 
 ---
 
