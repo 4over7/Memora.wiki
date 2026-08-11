@@ -1,6 +1,30 @@
 # Changelog
 
 
+## [1.2.0] — 2026-08-11
+
+> Approvals now ask "are you here?", not just "should I ask?". Sync got 4× faster.
+
+- 🆕 **Presence-aware approvals (dual-live channel)**: a request that needs your call pops on Beacon first; only if nobody answers it locally within the grace period (45s by default) does it get mirrored to Lark. Requests you approve at your desk never reach your phone — no spam, no wasted Lark quota. After the card is sent, Beacon and Lark are both live; whichever you answer first wins. Configurable under Settings → Notification Channels → Lark (None / 15s / 45s / 2min).
+- 🆕 **Flag a misjudgement after the fact**: Approval center → History → click any row; the detail dialog now offers "Shouldn't have asked" / "Should have blocked". Flags go to the Agent tab, where you confirm the pattern before it becomes a rule.
+- ⚠️ **Behaviour change: deny-list hits are no longer auto-denied** — they are handed to you like any other call needing judgement (defaulting toward deny). The class that most deserves a human decision shouldn't be the only one you never see. If the wait times out, Claude Code hands the call back to the terminal for confirmation and Codex denies it — nothing slips through.
+- ⚡ **Sync time 3.4–4.5s → 0.9s**: commit linking no longer re-reads the whole event log every cycle (2s → 1ms); a set of transcripts was being re-parsed every cycle because the incremental watermark was keyed on the wrong thing (163 MB → 0); the event log is now split by day, so snapshots stop rewriting the whole file for a few KB of new lines.
+- 🐛 **Inflated token stats**: messages replayed into a transcript during compaction had their usage counted twice — one local session read 34.7M against a real 22.1M (+57%).
+- 🐛 A batch of approval timing bugs: two writers overwriting the same verdict, a reply quoting a stale Lark card being applied to an unrelated request, already-executed commands popping up again for approval, and decisions being dropped after the Lark channel was toggled off and on.
+- 🔒 **Credentials in URLs no longer leak**: `https://user:password@host` was not redacted, so it reached the LLM provider along with the command, and was stored in local feedback and rule files.
+- 🌍 About 150 Chinese-only strings (project grouping, trusted scripts, Agent tab …) are now bilingual.
+
+## [1.1.5] — 2026-07-21
+
+> Search and approval-history improvements, plus two rounds of security, credential and data-integrity hardening.
+
+- 🆕 **Full command view in approval history**: click any row for the complete command / arguments (pretty-printed JSON, scrollable, selectable), metadata, and one-click copy.
+- 🆕 **History shows which agent initiated** (Claude Code / Codex), taken from the event stream's `source` field rather than the tool name.
+- 🆕 **Search result sorting**: by relevance, newest or oldest.
+- 🔒 **LLM API keys move to the macOS Keychain** instead of plaintext preferences; existing plaintext fields migrate automatically.
+- 🔒 **Hard-allow tightened for sensitive reads**: reading a real `.env`, SSH / cloud credentials, private keys, the full environment or Keychain passwords is no longer silently allowed; templates like `.env.example` still are.
+- 🐛 SQLite errors no longer masquerade as empty data; compacted archives are no longer re-ingested; the session-id chip copies again on click.
+
 ## [1.1.4] — 2026-06-22
 
 > Follow-up hardening for the v1.1.3 data-protection slimming.
