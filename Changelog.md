@@ -1,6 +1,18 @@
 # Changelog
 
 
+## [1.2.1] — 2026-08-13
+
+> Making the approval-gateway promise auditable: can the gateway fail silently, can you see the whole command, can you find out afterwards what you approved.
+
+- 🔒 **The gateway can no longer fail silently**: the hook can still be listed in your config while no longer intercepting anything — the binary deleted, `settings.json` rewritten by another tool, Codex's feature switch turned off. The UI looked fine while every command ran unreviewed. Memora now checks at startup and on every sync cycle (60s), and shows a banner when it is broken. The check was also tightened from "the string memora-hook appears in the config" to "we can prove it intercepts" — `memora-hook --version` satisfied the old shape while approving nothing.
+- 🔒 **"Never installed" and "installed then broke" are now told apart**: a tool you never set up is no longer reported as a fault, and a gateway that was already broken at upgrade time — the case that most needs the warning — is no longer permanently silenced. Uninstalling via `memora-hook uninstall` leaves a marker, so the banner goes away.
+- 👁 **Commands no longer lose their tail**: Beacon and the approval center used to truncate the end, and the end is exactly where an appended destructive suffix lives (`… && rm -rf ~/`). Measured against ~29,000 real commands on this machine: median around 300 characters, **65% exceed the visible area**. The middle is now elided instead, with both ends kept and "N characters omitted" stated; the approval center shows the full command, scrollable and selectable.
+- 👁 **The Allow All button is gone**: the hook protocol has no notion of a persistent grant, so that button collapsed to a plain allow and produced no rule — while implying "from now on". The real persistent grant is **Allow Forever**, which goes through Memora's own authorization memory (you confirm the pattern in the Agent tab before it becomes a rule). Keeping the rule in Memora rather than writing it into Claude Code's permission list means every auto-approval is still recorded, auditable and revocable.
+- 📋 **Two thirds of approval history showed no command**: the readable form of the command lives in one field and history read only the other, displaying `{}` when it found nothing — you knew you had approved something, but not what. Fixed; measured 66% → 0%. The per-record command limit also went from 500 to 2000 characters, raising full retention from 66% to 96%.
+- 🐛 Receipt paths are no longer built from the host-supplied ID (an ID containing `../` could write a receipt outside `~/.memora/`); the "one decision per request" guard now holds across processes and restarts, so a restart no longer re-shows an already-answered request or lets a second decision overwrite the first; all three decision entry points (Beacon / Lark / approval center) share one guard and verify the request is still pending before writing.
+- 🐛 A late "allow" arriving after a Codex timeout is no longer turned into a denial; install/uninstall now write config files atomically, preserving permissions and symlinks; branching from a historical Continue checkpoint no longer pulls in messages and commits from after that point; monorepo subdirectory projects can see their own commits and commit counts.
+
 ## [1.2.0] — 2026-08-11
 
 > Approvals now ask "are you here?", not just "should I ask?". Sync got 4× faster.
