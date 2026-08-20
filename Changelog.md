@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [1.2.4] — 2026-08-20
+
+- 🚨 **Audit only (allow everything)**: a deliberately red, high-risk bypass outside the four risk-engine modes. Ordinary approval requests execute immediately without waiting for AI analysis, Beacon, or Lark, while the redacted request and an `audit-only` decision are still recorded. Enabling it requires the full confirmation phrase and offers Session, 1 hour, or Permanent duration; the one-hour deadline does not extend across sleep.
+- 🛡 **One final self-protection gate**: Memora data, audit files, approval configuration, hooks, and the installed app still require a human decision and cannot be re-approved by hard-allow or full-auto. Coverage includes Edit, Write, NotebookEdit, multi-file Codex patches, shell redirects, relative paths, and common cp / rg / Git / SQLite variants. This mode is for users who knowingly want execution plus an audit trail; **it is not a safer auto-approval mode**.
+- 🧠 **Deduplicated Continue context**: when a project has both `CLAUDE.md` and an `AGENTS.md` symlink pointing to it, the same project instructions are no longer inserted twice. Separate files that merely share identical content remain intact.
+- 📦 **Release package**: the locally installed app is now stapled after notarization too, matching the app distributed inside the DMG and avoiding an online notarization lookup on first offline launch.
+
 ## [1.2.3] — 2026-08-18
 
 > The previous release audited the two main pipelines. This one went through the remaining ten modules one at a time — data layer, UI, notification channels, Beacon, hook, bridge layer, ops scripts, OpenCode plugin. Each module ran "review → fix → review again" until a full review found nothing at P2 or above.
