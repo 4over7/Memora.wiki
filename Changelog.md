@@ -1,6 +1,12 @@
 # Changelog
 
 
+## [1.2.5] — 2026-09-12
+
+- 🖥️ **A stable default display for notifications**: “Auto (main display)” is now the default when no display preference has been saved. “Auto (follow mouse)” remains available as a separate option, and a specific display can still be selected.
+- 🎯 **The real macOS primary display**: routing now follows the display that owns the menu bar, rather than the screen containing the focused window. The star shown in Settings uses the same rule as the actual Beacon route.
+- 🛟 **Practical fallback behavior**: if the primary display is obscured by full-screen content, Beacon falls back to the display containing the pointer. Existing saved display preferences are preserved across the upgrade.
+
 ## [1.2.4] — 2026-08-20
 
 - 🚨 **Audit only (allow everything)**: a deliberately red, high-risk bypass outside the four risk-engine modes. Ordinary approval requests execute immediately without waiting for AI analysis, Beacon, or Lark, while the redacted request and an `audit-only` decision are still recorded. Enabling it requires the full confirmation phrase and offers Session, 1 hour, or Permanent duration; the one-hour deadline does not extend across sleep.
